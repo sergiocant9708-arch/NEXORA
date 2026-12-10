@@ -1,0 +1,88 @@
+package com.nexora.wallpaper.library
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Small persistent catalog of user-selected image documents. No broad storage permission is needed. */
+class MediaLibrary(context: Context) {
+    private val resolver: ContentResolver = context.applicationContext.contentResolver
+    private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun items(): List<MediaItem> {
+        val raw = preferences.getString(KEY_ITEMS, "[]") ?: "[]"
+        return try {
+            val json = JSONArray(raw)
+            buildList {
+                for (index in 0 until json.length()) {
+                    val entry = json.optJSONObject(index) ?: continue
+                    val uri = entry.optString("uri").takeIf(String::isNotBlank) ?: continue
+                    add(MediaItem(uri, entry.optString("name", "Image"), entry.optString("mime", "image/*")))
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Takes a persistable document grant before adding it to the catalog. */
+    @Synchronized
+    fun add(uri: Uri): MediaItem {
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        require(mime.startsWith("image/")) { "Choose an image file." }
+        val name = queryDisplayName(uri) ?: "NEXORA image"
+        val item = MediaItem(uri.toString(), name, mime)
+        val current = items()
+        if (current.any { it.uri == item.uri }) return item
+        save(current + item)
+        return item
+    }
+
+    @Synchronized
+    fun remove(uriString: String) {
+        val current = items()
+        save(current.filterNot { it.uri == uriString })
+        try {
+            resolver.releasePersistableUriPermission(Uri.parse(uriString), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // The provider may have already revoked the grant.
+        } catch (_: IllegalArgumentException) {
+            // The URI may not have a persisted grant.
+        }
+    }
+
+    fun canRead(item: MediaItem): Boolean = try {
+        resolver.openFileDescriptor(Uri.parse(item.uri), "r")?.use { true } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = try {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun save(items: List<MediaItem>) {
+        val json = JSONArray()
+        items.forEach { item ->
+            json.put(JSONObject().put("uri", item.uri).put("name", item.name).put("mime", item.mimeType))
+        }
+        check(preferences.edit().putString(KEY_ITEMS, json.toString()).commit()) {
+            "Unable to save the media library."
+        }
+    }
+
+    companion object {
+        private const val PREFERENCES = "nexora_media_library"
+        private const val KEY_ITEMS = "items"
+    }
+}
+
+data class MediaItem(val uri: String, val name: String, val mimeType: String)

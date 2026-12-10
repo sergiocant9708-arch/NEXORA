@@ -1,4 +1,4 @@
-# NEXORA Render Engine 0.2.1
+# NEXORA Render Engine 0.2.0 — hardening update
 
 ## Runtime architecture
 - WallpaperService.Engine owns Android surface and visibility events.

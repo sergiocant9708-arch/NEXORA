@@ -93,7 +93,11 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_IMAGE || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        val grantedFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val grantedFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if (data.flags and grantedFlags == 0) {
+            Toast.makeText(this, "The selected image did not grant read access.", Toast.LENGTH_LONG).show()
+            return
+        }
         try {
             contentResolver.takePersistableUriPermission(uri, grantedFlags)
             library.add(uri)

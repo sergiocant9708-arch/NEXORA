@@ -1,5 +1,7 @@
 package com.nexora.wallpaper.wallpaper
 
+import android.os.Handler
+import android.os.Looper
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.SurfaceHolder
@@ -11,15 +13,18 @@ class NexoraWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = NexoraEngine()
 
     private inner class NexoraEngine : Engine() {
+        private val mainHandler = Handler(Looper.getMainLooper())
         private var renderer: NexoraGlRenderer? = null
         private var surfaceAvailable = false
         private var isVisibleToUser = false
         private var surfaceWidth = 1
         private var surfaceHeight = 1
+        private var restartAttempts = 0
 
         override fun onSurfaceCreated(holder: SurfaceHolder) {
             super.onSurfaceCreated(holder)
             surfaceAvailable = true
+            restartAttempts = 0
             surfaceWidth = holder.surfaceFrame.width().coerceAtLeast(1)
             surfaceHeight = holder.surfaceFrame.height().coerceAtLeast(1)
             startRenderer(holder)
@@ -46,7 +51,10 @@ class NexoraWallpaperService : WallpaperService() {
                 current.setVisible(visible)
             } else {
                 renderer = null
-                if (visible && surfaceAvailable) startRenderer(surfaceHolder)
+                if (visible && surfaceAvailable) {
+                    restartAttempts = 0
+                    startRenderer(surfaceHolder)
+                }
             }
         }
 
@@ -67,11 +75,13 @@ class NexoraWallpaperService : WallpaperService() {
             if (renderer?.isAlive == true) return
             renderer = null
 
-            val candidate = NexoraGlRenderer(
+            lateinit var candidate: NexoraGlRenderer
+            candidate = NexoraGlRenderer(
                 surface = holder.surface,
                 targetFps = EngineConfig().targetFramesPerSecond,
                 initialWidth = surfaceWidth,
-                initialHeight = surfaceHeight
+                initialHeight = surfaceHeight,
+                onUnexpectedStop = { scheduleRendererRestart(candidate) }
             )
             renderer = candidate
             candidate.setVisible(isVisibleToUser)
@@ -80,6 +90,24 @@ class NexoraWallpaperService : WallpaperService() {
             } catch (failure: RuntimeException) {
                 renderer = null
                 Log.e(TAG, "Unable to start rendering thread", failure)
+            }
+        }
+
+        private fun scheduleRendererRestart(failedRenderer: NexoraGlRenderer) {
+            mainHandler.post {
+                if (renderer !== failedRenderer || !surfaceAvailable || !isVisibleToUser) return@post
+                renderer = null
+                if (restartAttempts >= MAX_RESTART_ATTEMPTS) {
+                    Log.e(TAG, "Renderer restart limit reached; waiting for next lifecycle event")
+                    return@post
+                }
+                restartAttempts += 1
+                val delayMs = RESTART_BASE_DELAY_MS * restartAttempts
+                mainHandler.postDelayed({
+                    if (renderer == null && surfaceAvailable && isVisibleToUser) {
+                        startRenderer(surfaceHolder)
+                    }
+                }, delayMs)
             }
         }
 
@@ -106,5 +134,7 @@ class NexoraWallpaperService : WallpaperService() {
 
     private companion object {
         const val TAG = "NEXORA-Wallpaper"
+        const val MAX_RESTART_ATTEMPTS = 3
+        const val RESTART_BASE_DELAY_MS = 500L
     }
 }

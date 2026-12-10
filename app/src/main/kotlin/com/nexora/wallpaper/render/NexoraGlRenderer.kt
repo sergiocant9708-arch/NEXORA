@@ -21,7 +21,8 @@ internal class NexoraGlRenderer(
     private val surface: Surface,
     targetFps: Int,
     initialWidth: Int,
-    initialHeight: Int
+    initialHeight: Int,
+    private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
     private val visible = AtomicBoolean(false)
@@ -204,6 +205,13 @@ internal class NexoraGlRenderer(
                 EGL14.eglTerminate(display)
             }
             EGL14.eglReleaseThread()
+            if (running.get()) {
+                try {
+                    onUnexpectedStop()
+                } catch (callbackFailure: RuntimeException) {
+                    Log.e(TAG, "Renderer failure callback failed", callbackFailure)
+                }
+            }
         }
     }
 

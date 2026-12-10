@@ -17,23 +17,32 @@
 - [ ] Add seamless EGL context-loss recovery and rendering telemetry.
 - [ ] Test home-screen and lock-screen behavior where supported.
 
-## Milestone 0.3 — Media foundation
-- [ ] Import local images, GIF and supported video formats.
-- [ ] Build asset metadata, thumbnails and library persistence.
-- [ ] Add playback controls and battery-aware frame pacing.
+## Milestone 0.3 — Release and update foundation
+- [x] Keep applicationId stable.
+- [x] Configure release signing from external CI secrets.
+- [ ] Configure the owner's permanent signing secrets and verify a signed install/update.
+- [ ] Verify data migration across an in-place app update.
 
-## Milestone 0.4 — Interactive scenes
+## Milestone 0.4 — Local image library
+- [x] Import image documents through Android Storage Access Framework.
+- [x] Persist read access to selected document URIs where the provider supports it.
+- [x] Store image URI, display name and MIME type in a local catalog.
+- [x] List imported images and remove entries from the catalog.
+- [ ] Generate thumbnails and image dimensions.
+- [ ] Connect selected library images to the live wallpaper renderer.
+- [ ] Add GIF import and playback.
+
+## Milestone 0.5 — Video and interactive scenes
+- [ ] Add supported video formats with Media3 playback.
+- [ ] Battery-aware playback and frame pacing.
 - [ ] Touch input and configurable interaction zones.
 - [ ] Sensor-driven effects with user-controlled permissions.
 - [ ] Shader pipeline with device capability checks.
 
-## Milestone 0.5 — Web and 3D
+## Milestone 0.6 — Web, 3D and editor
 - [ ] Sandboxed HTML5/WebGL scene support.
 - [ ] libGDX scene integration for suitable 2D/3D content.
 - [ ] Scene package format and validation.
-
-## Milestone 0.6 — Editor and release
 - [ ] Visual editor and live preview.
 - [ ] Export/import scene packages.
 - [ ] Performance profiling, accessibility and compatibility matrix.
-- [ ] Signed release APK/AAB and reproducible build documentation.

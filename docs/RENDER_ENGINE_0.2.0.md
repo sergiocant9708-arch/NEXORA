@@ -17,6 +17,6 @@
 A diagnostic scene clears the surface and draws a shader-driven triangle with an animated color pulse. This exercises context creation, shader compile/link, draw submission and buffer presentation. It is not the final scene graph.
 
 ## Known limitations (not claims of completion)
-- Context loss terminates the current renderer. The service can start a fresh renderer on the next visibility or surface lifecycle callback; seamless in-thread EGL recovery is not implemented.
+- Context loss terminates the current renderer. While the wallpaper remains visible, the service schedules up to three bounded restart attempts with backoff. If all attempts fail, it waits for the next visibility or surface lifecycle event; seamless in-thread EGL recovery is not implemented.
 - The editor, video/GIF playback, HTML5/WebGL pipeline, touch-driven scene graph, 2D/3D asset pipeline and persistent user settings are not implemented.
 - Device-specific GPU behavior and thermal/battery performance still require physical-device testing.

@@ -31,7 +31,7 @@ NEXORA is an Android live-wallpaper project targeting a modular, battery-aware r
 ## Build
 Use Android Studio with JDK 17 and Android SDK 36. CI currently builds the debug variant with Gradle 8.13:
 ```bash
-gradle --no-daemon test :app:assembleDebug
+gradle --no-daemon test :app:lintDebug :app:assembleDebug
 ```
 
 The repository's Gradle wrapper is not yet committed; generate it with a compatible Gradle 8.13 installation before using `./gradlew`.

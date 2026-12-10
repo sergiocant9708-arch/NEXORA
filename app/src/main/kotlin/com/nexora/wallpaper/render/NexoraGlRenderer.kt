@@ -184,24 +184,27 @@ internal class NexoraGlRenderer(
             if (running.get()) Log.e(TAG, "Renderer stopped after an EGL/OpenGL failure", failure)
         } finally {
             // GL objects are deleted only while their context is current on this thread.
-            if (initialized && display != EGL14.EGL_NO_DISPLAY) {
-                if (context != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE) {
-                    if (EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
-                        if (program != 0) GLES20.glDeleteProgram(program)
-                        if (vertexShader != 0) GLES20.glDeleteShader(vertexShader)
-                        if (fragmentShader != 0) GLES20.glDeleteShader(fragmentShader)
+            if (display != EGL14.EGL_NO_DISPLAY) {
+                if (initialized) {
+                    if (context != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE) {
+                        if (EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
+                            if (program != 0) GLES20.glDeleteProgram(program)
+                            if (vertexShader != 0) GLES20.glDeleteShader(vertexShader)
+                            if (fragmentShader != 0) GLES20.glDeleteShader(fragmentShader)
+                        }
                     }
+                    EGL14.eglMakeCurrent(
+                        display,
+                        EGL14.EGL_NO_SURFACE,
+                        EGL14.EGL_NO_SURFACE,
+                        EGL14.EGL_NO_CONTEXT
+                    )
+                    if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                        EGL14.eglDestroySurface(display, eglSurface)
+                    }
+                    if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 }
-                EGL14.eglMakeCurrent(
-                    display,
-                    EGL14.EGL_NO_SURFACE,
-                    EGL14.EGL_NO_SURFACE,
-                    EGL14.EGL_NO_CONTEXT
-                )
-                if (eglSurface != EGL14.EGL_NO_SURFACE) {
-                    EGL14.eglDestroySurface(display, eglSurface)
-                }
-                if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+                // Also release a display handle when eglInitialize itself failed.
                 EGL14.eglTerminate(display)
             }
             EGL14.eglReleaseThread()

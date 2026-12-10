@@ -1,7 +1,9 @@
 package com.nexora.wallpaper.wallpaper
 
 import android.service.wallpaper.WallpaperService
+import android.util.Log
 import android.view.SurfaceHolder
+import com.nexora.core.EngineConfig
 import com.nexora.wallpaper.render.NexoraGlRenderer
 
 /** Android owns the surface lifecycle; EGL/GLES work runs on a dedicated thread. */
@@ -12,23 +14,40 @@ class NexoraWallpaperService : WallpaperService() {
         private var renderer: NexoraGlRenderer? = null
         private var surfaceAvailable = false
         private var isVisibleToUser = false
+        private var surfaceWidth = 1
+        private var surfaceHeight = 1
 
         override fun onSurfaceCreated(holder: SurfaceHolder) {
             super.onSurfaceCreated(holder)
             surfaceAvailable = true
+            surfaceWidth = holder.surfaceFrame.width().coerceAtLeast(1)
+            surfaceHeight = holder.surfaceFrame.height().coerceAtLeast(1)
             startRenderer(holder)
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
-            if (renderer == null) startRenderer(holder)
+            surfaceWidth = width.coerceAtLeast(1)
+            surfaceHeight = height.coerceAtLeast(1)
+            val current = renderer
+            if (current?.isAlive == true) {
+                current.setSize(surfaceWidth, surfaceHeight)
+            } else {
+                renderer = null
+                if (surfaceAvailable) startRenderer(holder)
+            }
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
             isVisibleToUser = visible
-            renderer?.setVisible(visible)
-            if (visible && surfaceAvailable && renderer == null) startRenderer(surfaceHolder)
+            val current = renderer
+            if (current?.isAlive == true) {
+                current.setVisible(visible)
+            } else {
+                renderer = null
+                if (visible && surfaceAvailable) startRenderer(surfaceHolder)
+            }
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
@@ -44,22 +63,48 @@ class NexoraWallpaperService : WallpaperService() {
         }
 
         private fun startRenderer(holder: SurfaceHolder) {
-            if (!surfaceAvailable || renderer?.isAlive == true) return
-            val surface = holder.surface
-            if (!surface.isValid) return
-            renderer = NexoraGlRenderer(surface, targetFps = 30).also {
-                it.setVisible(isVisibleToUser)
-                it.start()
+            if (!surfaceAvailable || !holder.surface.isValid) return
+            if (renderer?.isAlive == true) return
+            renderer = null
+
+            val candidate = NexoraGlRenderer(
+                surface = holder.surface,
+                targetFps = EngineConfig().targetFramesPerSecond,
+                initialWidth = surfaceWidth,
+                initialHeight = surfaceHeight
+            )
+            renderer = candidate
+            candidate.setVisible(isVisibleToUser)
+            try {
+                candidate.start()
+            } catch (failure: RuntimeException) {
+                renderer = null
+                Log.e(TAG, "Unable to start rendering thread", failure)
             }
         }
 
+        /**
+         * A destroyed Surface must not be used by the GL thread. Join fully before returning
+         * from onSurfaceDestroyed; preserve interruption only after the worker has terminated.
+         */
         private fun stopRenderer() {
             val current = renderer ?: return
             renderer = null
             current.requestStop()
-            if (Thread.currentThread() !== current) {
-                try { current.join(1_000L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            var interrupted = false
+            while (current.isAlive) {
+                try {
+                    current.join()
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                    current.requestStop()
+                }
             }
+            if (interrupted) Thread.currentThread().interrupt()
         }
+    }
+
+    private companion object {
+        const val TAG = "NEXORA-Wallpaper"
     }
 }

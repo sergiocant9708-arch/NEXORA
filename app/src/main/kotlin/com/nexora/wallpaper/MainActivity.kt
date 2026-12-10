@@ -10,7 +10,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val welcome = TextView(this).apply {
-            text = "NEXORA\n\nYour screen. Your universe. Your rules.\n\nEngine foundation 0.1.0"
+            text = "NEXORA\n\nYour screen. Your universe. Your rules.\n\nRender engine 0.2.0 — preview"
             textSize = 20f
             gravity = Gravity.CENTER
             setPadding(32, 32, 32, 32)

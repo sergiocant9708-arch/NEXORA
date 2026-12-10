@@ -4,13 +4,16 @@
 - [x] Establish Android application and shared core modules.
 - [x] Register the Android live-wallpaper service entry point.
 - [x] Document module boundaries and rendering strategy.
-- [ ] Generate and commit the Gradle wrapper from Android Studio.
-- [ ] Run the first Android build and resolve environment-specific issues.
+- [ ] Generate and commit the Gradle wrapper.
+- [x] Build the Android debug variant in GitHub Actions.
 
-## Milestone 0.2 — Wallpaper lifecycle
-- [ ] Implement dedicated rendering thread/surface lifecycle.
-- [ ] Handle visibility, surface changes, offsets and teardown.
-- [ ] Add a static scene and a basic animated scene.
+## Milestone 0.2 — Initial wallpaper renderer
+- [x] Implement dedicated EGL/OpenGL ES rendering thread.
+- [x] Handle visibility, surface-size changes and teardown.
+- [x] Add a diagnostic animated shader scene.
+- [x] Add EGL/GL failure checks and cleanup paths.
+- [ ] Add automated lifecycle tests and physical-device verification.
+- [ ] Add seamless EGL context-loss recovery and rendering telemetry.
 - [ ] Test home-screen and lock-screen behavior where supported.
 
 ## Milestone 0.3 — Media foundation

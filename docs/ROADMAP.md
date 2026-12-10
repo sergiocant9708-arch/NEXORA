@@ -12,7 +12,8 @@
 - [x] Handle visibility, surface-size changes and teardown.
 - [x] Add a diagnostic animated shader scene.
 - [x] Add EGL/GL failure checks and cleanup paths.
-- [ ] Add automated lifecycle tests and physical-device verification.
+- [x] Add unit tests for engine configuration validation and run Android Lint in CI.
+- [ ] Add automated renderer lifecycle tests and physical-device verification.
 - [ ] Add seamless EGL context-loss recovery and rendering telemetry.
 - [ ] Test home-screen and lock-screen behavior where supported.
 

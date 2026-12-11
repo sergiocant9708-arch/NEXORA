@@ -82,14 +82,16 @@ class MainActivity : Activity() {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
     )
 
-    private fun openImagePicker() {
+    private fun openImagePicker() = openMediaPicker("image/*", REQUEST_IMAGE)
+
+    private fun openMediaPicker(mimeType: String, requestCode: Int) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
+            type = mimeType
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         try {
-            startActivityForResult(picker, REQUEST_IMAGE)
+            startActivityForResult(picker, requestCode)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "No document picker is available on this device.", Toast.LENGTH_LONG).show()
         }

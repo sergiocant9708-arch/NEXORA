@@ -116,7 +116,8 @@ class MediaLibrary(context: Context) {
     companion object {
         private const val PREFERENCES = "nexora_media_library"
         private const val KEY_ITEMS = "items"
-        private const val KEY_SELECTED_URI = "selected_wallpaper_uri"\n        private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
+        private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
+        private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
     }
 }
 

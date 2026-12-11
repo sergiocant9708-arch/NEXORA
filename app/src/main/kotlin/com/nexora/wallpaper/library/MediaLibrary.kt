@@ -7,7 +7,7 @@ import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Persistent catalog of user-selected image documents. */
+/** Persistent catalog of user-selected images, GIFs and videos. */
 class MediaLibrary(context: Context) {
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
@@ -22,7 +22,7 @@ class MediaLibrary(context: Context) {
                 for (index in 0 until json.length()) {
                     val entry = json.optJSONObject(index) ?: continue
                     val uri = entry.optString("uri").takeIf(String::isNotBlank) ?: continue
-                    add(MediaItem(uri, entry.optString("name", "Image"), entry.optString("mime", "image/*")))
+                    add(MediaItem(uri, entry.optString("name", "Media"), entry.optString("mime", "image/*")))
                 }
             }
         } catch (_: Exception) {
@@ -33,8 +33,8 @@ class MediaLibrary(context: Context) {
     @Synchronized
     fun add(uri: Uri): MediaItem {
         val mime = resolver.getType(uri) ?: "application/octet-stream"
-        require(mime.startsWith("image/")) { "Choose an image file." }
-        val name = queryDisplayName(uri) ?: "NEXORA image"
+        require(mime.startsWith("image/") || mime.startsWith("video/")) { "Choose an image or video file." }
+        val name = queryDisplayName(uri) ?: "NEXORA media"
         val item = MediaItem(uri.toString(), name, mime)
         val current = items()
         if (current.any { it.uri == item.uri }) return item
@@ -63,7 +63,7 @@ class MediaLibrary(context: Context) {
 
     @Synchronized
     fun select(uriString: String) {
-        require(items().any { it.uri == uriString }) { "Image is not in the NEXORA library." }
+        require(items().any { it.uri == uriString }) { "Media is not in the NEXORA library." }
         check(preferences.edit().putString(KEY_SELECTED_URI, uriString).commit()) {
             "Unable to save the selected wallpaper."
         }

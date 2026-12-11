@@ -125,11 +125,23 @@ class MainActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         val name = TextView(this@MainActivity).apply {
-            text = item.name
+            text = if (library.selectedUri() == item.uri) "✓ ${item.name}" else item.name
             textSize = 14f
             maxLines = 2
         }
         addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(Button(this@MainActivity).apply {
+            text = "Use"
+            setOnClickListener {
+                try {
+                    library.select(item.uri)
+                    Toast.makeText(this@MainActivity, "Wallpaper selected. Open preview to apply it.", Toast.LENGTH_LONG).show()
+                    renderLibrary()
+                } catch (failure: Exception) {
+                    Toast.makeText(this@MainActivity, failure.message ?: "Could not select image.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(Button(this@MainActivity).apply {
             text = "Remove"
             setOnClickListener {

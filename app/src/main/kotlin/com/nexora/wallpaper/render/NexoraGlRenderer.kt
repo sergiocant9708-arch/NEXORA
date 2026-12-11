@@ -3,6 +3,10 @@ package com.nexora.wallpaper.render
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Movie
+import android.graphics.Paint
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLDisplay
@@ -25,6 +29,7 @@ internal class NexoraGlRenderer(
     initialHeight: Int,
     private val contentResolver: ContentResolver,
     private val imageUri: String?,
+    private val imageMimeType: String?,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -49,17 +54,54 @@ internal class NexoraGlRenderer(
         var textureId = 0
         var initialized = false
         var bitmap: Bitmap? = null
+        var gifMovie: Movie? = null
+        var gifBitmap: Bitmap? = null
+        var gifCanvas: Canvas? = null
+        var gifScale = 1f
+        var gifDurationMs = 0
+        var gifStartNs = 0L
+        var isGif = imageMimeType.equals("image/gif", ignoreCase = true) ||
+            imageUri?.substringBefore('?')?.endsWith(".gif", ignoreCase = true) == true
 
         try {
-            // Decode away from Android's UI thread. The bitmap is uploaded only after EGL is current.
-            bitmap = imageUri?.let { uri ->
+            // Decode media away from the UI thread. All GL calls remain on this EGL worker.
+            if (imageUri != null) {
                 try {
-                    contentResolver.openInputStream(Uri.parse(uri))?.use(BitmapFactory::decodeStream)
+                    contentResolver.openInputStream(Uri.parse(imageUri))?.use { input ->
+                        if (isGif) {
+                            gifMovie = Movie.decodeStream(input)
+                            if (gifMovie == null || gifMovie?.width() ?: 0 <= 0 || gifMovie?.height() ?: 0 <= 0) {
+                                Log.w(TAG, "GIF decode failed; trying static image fallback")
+                                gifMovie = null
+                                isGif = false
+                            }
+                        }
+                        if (gifMovie == null) {
+                            contentResolver.openInputStream(Uri.parse(imageUri))?.use { second ->
+                                bitmap = BitmapFactory.decodeStream(second)
+                            }
+                        }
+                    }
                 } catch (failure: Exception) {
-                    Log.w(TAG, "Selected wallpaper could not be decoded; using diagnostic fallback", failure)
-                    null
+                    Log.w(TAG, "Selected image could not be decoded; using diagnostic fallback", failure)
                 }
             }
+            if (gifMovie != null) {
+                val movie = requireNotNull(gifMovie)
+                val scale = minOf(1f, MAX_GIF_DIMENSION.toFloat() / maxOf(movie.width(), movie.height()))
+                gifScale = scale
+                val frameWidth = (movie.width() * scale).toInt().coerceAtLeast(1)
+                val frameHeight = (movie.height() * scale).toInt().coerceAtLeast(1)
+                gifBitmap = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
+                gifCanvas = Canvas(requireNotNull(gifBitmap))
+                gifCanvas?.scale(scale, scale)
+                gifDurationMs = movie.duration().coerceAtLeast(MIN_GIF_DURATION_MS)
+                gifStartNs = System.nanoTime()
+                gifCanvas?.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+                movie.setTime(0)
+                movie.draw(requireNotNull(gifCanvas), 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+
             check(surface.isValid) { "Android surface is no longer valid" }
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             check(display != EGL14.EGL_NO_DISPLAY) { "Unable to get EGL display: ${eglError()}" }
@@ -104,7 +146,8 @@ internal class NexoraGlRenderer(
             check(positionLocation >= 0 && uvLocation >= 0 && colorLocation >= 0 &&
                 samplerLocation >= 0 && hasTextureLocation >= 0) { "Required shader input not found" }
 
-            if (bitmap != null) {
+            val initialFrame = gifBitmap ?: bitmap
+            if (initialFrame != null) {
                 val ids = IntArray(1)
                 GLES20.glGenTextures(1, ids, 0)
                 textureId = ids[0]
@@ -113,11 +156,11 @@ internal class NexoraGlRenderer(
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, initialFrame, 0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-                bitmap.recycle()
-                bitmap = null
             }
+            bitmap?.recycle()
+            bitmap = null
 
             val vertices = floatArrayOf(
                 -1f, -1f, 0f, 1f,  1f, -1f, 1f, 1f,
@@ -125,7 +168,6 @@ internal class NexoraGlRenderer(
             )
             val buffer = ByteBuffer.allocateDirect(vertices.size * Float.SIZE_BYTES)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(vertices); position(0) }
-            val startNs = System.nanoTime()
 
             while (running.get()) {
                 if (!visible.get()) {
@@ -133,7 +175,21 @@ internal class NexoraGlRenderer(
                     continue
                 }
                 val frameStartNs = System.nanoTime()
-                val pulse = (kotlin.math.sin((frameStartNs - startNs) / 1_000_000_000.0 * 0.7).toFloat() + 1f) * 0.5f
+                val gifFrame = gifBitmap
+                val movie = gifMovie
+                if (gifFrame != null && movie != null && textureId != 0) {
+                    val elapsedMs = ((frameStartNs - gifStartNs) / 1_000_000L).coerceAtLeast(0L)
+                    val frameTime = (elapsedMs % gifDurationMs).toInt()
+                    movie.setTime(frameTime)
+                    val canvas = requireNotNull(gifCanvas)
+                    canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+                    movie.draw(canvas, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+                    GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, gifFrame)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                }
+
+                val pulse = (kotlin.math.sin((frameStartNs - (gifStartNs.takeIf { it != 0L } ?: frameStartNs)) / 1_000_000_000.0 * 0.7).toFloat() + 1f) * 0.5f
                 GLES20.glViewport(0, 0, width.get(), height.get())
                 GLES20.glClearColor(0.025f, 0.045f, 0.12f, 1f)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -167,6 +223,7 @@ internal class NexoraGlRenderer(
             if (running.get()) Log.e(TAG, "Renderer stopped after an EGL/OpenGL failure", failure)
         } finally {
             bitmap?.recycle()
+            gifBitmap?.recycle()
             if (display != EGL14.EGL_NO_DISPLAY) {
                 if (initialized) {
                     if (context != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE &&
@@ -208,6 +265,8 @@ internal class NexoraGlRenderer(
 
     private companion object {
         const val TAG = "NEXORA-Renderer"
+        const val MAX_GIF_DIMENSION = 2048
+        const val MIN_GIF_DURATION_MS = 100
         const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord; void main(){ gl_Position=aPosition; vTexCoord=aTexCoord; }"
         const val FRAGMENT_SHADER = "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; uniform float uHasTexture; varying vec2 vTexCoord; void main(){ vec4 base=texture2D(uTexture,vTexCoord); gl_FragColor=mix(uColor,base,uHasTexture); }"
     }

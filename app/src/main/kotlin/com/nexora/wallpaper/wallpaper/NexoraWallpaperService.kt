@@ -81,7 +81,8 @@ class NexoraWallpaperService : WallpaperService() {
                 surface = holder.surface,
                 targetFps = EngineConfig().targetFramesPerSecond,
                 contentResolver = this@NexoraWallpaperService.contentResolver,
-                imageUri = MediaLibrary(this@NexoraWallpaperService).selectedUri(),
+                imageUri = MediaLibrary(this@NexoraWallpaperService).selectedItem()?.uri,
+                imageMimeType = MediaLibrary(this@NexoraWallpaperService).selectedItem()?.mimeType,
                 initialWidth = surfaceWidth,
                 initialHeight = surfaceHeight,
                 onUnexpectedStop = { scheduleRendererRestart(candidate) }

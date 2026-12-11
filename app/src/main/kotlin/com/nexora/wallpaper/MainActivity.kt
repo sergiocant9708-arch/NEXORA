@@ -61,7 +61,10 @@ class MainActivity : Activity() {
             addView(importImage, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 20 })
-            addView(importGif, LinearLayout.LayoutParams(\n                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT\n            ).apply { topMargin = 8 })\n            addView(openPreview, LinearLayout.LayoutParams(
+            addView(importGif, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8 })
+            addView(openPreview, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 8 })
             addView(TextView(this@MainActivity).apply {
@@ -172,6 +175,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val REQUEST_IMAGE = 4101\n        private const val REQUEST_GIF = 4102
+        private const val REQUEST_IMAGE = 4101
+        private const val REQUEST_GIF = 4102
     }
 }

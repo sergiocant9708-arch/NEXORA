@@ -33,7 +33,7 @@
 - [x] Add a dedicated animated-GIF import action and OpenGL frame playback.\n- [ ] Verify GIF looping, frame pacing and battery use on physical devices.
 
 ## Milestone 0.5 — Video and interactive scenes
-- [ ] Add supported video formats with Media3 playback.
+- [x] Add looping video playback through Android MediaPlayer and OpenGL external textures (physical-device validation pending).
 - [ ] Battery-aware playback and frame pacing.
 - [ ] Touch input and configurable interaction zones.
 - [ ] Sensor-driven effects with user-controlled permissions.

@@ -76,6 +76,19 @@ class MediaLibrary(context: Context) {
         }
     }
 
+    fun isVideoMuted(uriString: String): Boolean =
+        preferences.getStringSet(KEY_MUTED_VIDEO_URIS, emptySet())?.contains(uriString) == true
+
+    @Synchronized
+    fun setVideoMuted(uriString: String, muted: Boolean) {
+        val mutedUris = preferences.getStringSet(KEY_MUTED_VIDEO_URIS, emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
+        if (muted) mutedUris.add(uriString) else mutedUris.remove(uriString)
+        check(preferences.edit().putStringSet(KEY_MUTED_VIDEO_URIS, mutedUris).commit()) {
+            "Unable to save video audio preference."
+        }
+    }
+
     fun canRead(item: MediaItem): Boolean = try {
         resolver.openFileDescriptor(Uri.parse(item.uri), "r")?.use { true } ?: false
     } catch (_: Exception) {
@@ -103,7 +116,7 @@ class MediaLibrary(context: Context) {
     companion object {
         private const val PREFERENCES = "nexora_media_library"
         private const val KEY_ITEMS = "items"
-        private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
+        private const val KEY_SELECTED_URI = "selected_wallpaper_uri"\n        private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
     }
 }
 

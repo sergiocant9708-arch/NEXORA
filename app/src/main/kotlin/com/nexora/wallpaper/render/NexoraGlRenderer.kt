@@ -1,10 +1,15 @@
 package com.nexora.wallpaper.render
 
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
+import android.opengl.GLUtils
+import android.net.Uri
 import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
@@ -12,15 +17,14 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Owns one EGL context and all GL resources on this worker thread.
- * The owning WallpaperService must stop and join this thread before releasing its Surface.
- */
+/** Owns one EGL context and all GL resources on this worker thread. */
 internal class NexoraGlRenderer(
     private val surface: Surface,
     targetFps: Int,
     initialWidth: Int,
     initialHeight: Int,
+    private val contentResolver: ContentResolver,
+    private val imageUri: String?,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -29,21 +33,11 @@ internal class NexoraGlRenderer(
     private val height = AtomicInteger(initialHeight.coerceAtLeast(1))
     private val frameIntervalNs = 1_000_000_000L / targetFps.coerceIn(1, 120)
 
-    fun setVisible(value: Boolean) {
-        visible.set(value)
-        interrupt()
-    }
-
+    fun setVisible(value: Boolean) { visible.set(value); interrupt() }
     fun setSize(newWidth: Int, newHeight: Int) {
-        width.set(newWidth.coerceAtLeast(1))
-        height.set(newHeight.coerceAtLeast(1))
-        interrupt()
+        width.set(newWidth.coerceAtLeast(1)); height.set(newHeight.coerceAtLeast(1)); interrupt()
     }
-
-    fun requestStop() {
-        running.set(false)
-        interrupt()
-    }
+    fun requestStop() { running.set(false); interrupt() }
 
     override fun run() {
         var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -52,55 +46,44 @@ internal class NexoraGlRenderer(
         var program = 0
         var vertexShader = 0
         var fragmentShader = 0
+        var textureId = 0
         var initialized = false
+        var bitmap: Bitmap? = null
 
         try {
+            // Decode away from Android's UI thread. The bitmap is uploaded only after EGL is current.
+            bitmap = imageUri?.let { uri ->
+                try {
+                    contentResolver.openInputStream(Uri.parse(uri))?.use(BitmapFactory::decodeStream)
+                } catch (failure: Exception) {
+                    Log.w(TAG, "Selected wallpaper could not be decoded; using diagnostic fallback", failure)
+                    null
+                }
+            }
             check(surface.isValid) { "Android surface is no longer valid" }
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             check(display != EGL14.EGL_NO_DISPLAY) { "Unable to get EGL display: ${eglError()}" }
             val versions = IntArray(2)
-            check(EGL14.eglInitialize(display, versions, 0, versions, 1)) {
-                "EGL initialization failed: ${eglError()}"
-            }
+            check(EGL14.eglInitialize(display, versions, 0, versions, 1)) { "EGL initialization failed: ${eglError()}" }
             initialized = true
 
             val configAttributes = intArrayOf(
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                EGL14.EGL_RED_SIZE, 8,
-                EGL14.EGL_GREEN_SIZE, 8,
-                EGL14.EGL_BLUE_SIZE, 8,
-                EGL14.EGL_ALPHA_SIZE, 8,
-                EGL14.EGL_DEPTH_SIZE, 0,
-                EGL14.EGL_STENCIL_SIZE, 0,
+                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 0, EGL14.EGL_STENCIL_SIZE, 0,
                 EGL14.EGL_NONE
             )
             val configs = arrayOfNulls<EGLConfig>(1)
             val configCount = IntArray(1)
-            check(EGL14.eglChooseConfig(
-                display, configAttributes, 0, configs, 0, configs.size, configCount, 0
-            ) && configCount[0] > 0 && configs[0] != null) {
-                "No compatible EGL config: ${eglError()}"
-            }
+            check(EGL14.eglChooseConfig(display, configAttributes, 0, configs, 0, configs.size, configCount, 0) &&
+                configCount[0] > 0 && configs[0] != null) { "No compatible EGL config: ${eglError()}" }
             val config = requireNotNull(configs[0])
-
-            context = EGL14.eglCreateContext(
-                display,
-                config,
-                EGL14.EGL_NO_CONTEXT,
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE),
-                0
-            )
+            context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
             check(context != EGL14.EGL_NO_CONTEXT) { "EGL context creation failed: ${eglError()}" }
-
-            eglSurface = EGL14.eglCreateWindowSurface(
-                display, config, surface, intArrayOf(EGL14.EGL_NONE), 0
-            )
-            check(eglSurface != EGL14.EGL_NO_SURFACE) {
-                "EGL window surface creation failed: ${eglError()}"
-            }
-            check(EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
-                "EGL make-current failed: ${eglError()}"
-            }
+            eglSurface = EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
+            check(eglSurface != EGL14.EGL_NO_SURFACE) { "EGL window surface creation failed: ${eglError()}" }
+            check(EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) { "EGL make-current failed: ${eglError()}" }
 
             vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
             fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
@@ -111,108 +94,97 @@ internal class NexoraGlRenderer(
             GLES20.glLinkProgram(program)
             val linkStatus = IntArray(1)
             GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linkStatus, 0)
-            if (linkStatus[0] != GLES20.GL_TRUE) {
-                val log = GLES20.glGetProgramInfoLog(program)
-                throw IllegalStateException("Shader program link failed: $log")
-            }
+            check(linkStatus[0] == GLES20.GL_TRUE) { "Shader program link failed: ${GLES20.glGetProgramInfoLog(program)}" }
 
             val positionLocation = GLES20.glGetAttribLocation(program, "aPosition")
+            val uvLocation = GLES20.glGetAttribLocation(program, "aTexCoord")
             val colorLocation = GLES20.glGetUniformLocation(program, "uColor")
-            check(positionLocation >= 0 && colorLocation >= 0) {
-                "Required shader attribute or uniform was optimized out or not found"
+            val samplerLocation = GLES20.glGetUniformLocation(program, "uTexture")
+            val hasTextureLocation = GLES20.glGetUniformLocation(program, "uHasTexture")
+            check(positionLocation >= 0 && uvLocation >= 0 && colorLocation >= 0 &&
+                samplerLocation >= 0 && hasTextureLocation >= 0) { "Required shader input not found" }
+
+            if (bitmap != null) {
+                val ids = IntArray(1)
+                GLES20.glGenTextures(1, ids, 0)
+                textureId = ids[0]
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                bitmap.recycle()
+                bitmap = null
             }
 
-            val vertices = floatArrayOf(-1f, -1f, 1f, -1f, 0f, 1f)
-            val vertexBuffer = ByteBuffer.allocateDirect(vertices.size * Float.SIZE_BYTES)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .apply { put(vertices); position(0) }
+            val vertices = floatArrayOf(
+                -1f, -1f, 0f, 1f,  1f, -1f, 1f, 1f,
+                -1f, 1f, 0f, 0f,   1f, 1f, 1f, 0f
+            )
+            val buffer = ByteBuffer.allocateDirect(vertices.size * Float.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(vertices); position(0) }
             val startNs = System.nanoTime()
 
             while (running.get()) {
                 if (!visible.get()) {
-                    try {
-                        sleep(200L)
-                    } catch (_: InterruptedException) {
-                        // Visibility and stop signals are checked at the top of the loop.
-                    }
+                    try { sleep(200L) } catch (_: InterruptedException) { }
                     continue
                 }
-
                 val frameStartNs = System.nanoTime()
-                val elapsedSeconds = (frameStartNs - startNs) / 1_000_000_000.0
-                val pulse = (kotlin.math.sin(elapsedSeconds * 0.7).toFloat() + 1f) * 0.5f
-
+                val pulse = (kotlin.math.sin((frameStartNs - startNs) / 1_000_000_000.0 * 0.7).toFloat() + 1f) * 0.5f
                 GLES20.glViewport(0, 0, width.get(), height.get())
-                GLES20.glClearColor(
-                    0.025f + pulse * 0.025f,
-                    0.045f,
-                    0.12f + pulse * 0.12f,
-                    1f
-                )
+                GLES20.glClearColor(0.025f, 0.045f, 0.12f, 1f)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
                 GLES20.glUseProgram(program)
+                buffer.position(0)
                 GLES20.glEnableVertexAttribArray(positionLocation)
-                GLES20.glVertexAttribPointer(
-                    positionLocation, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer
-                )
+                GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 4 * Float.SIZE_BYTES, buffer)
+                buffer.position(2)
+                GLES20.glEnableVertexAttribArray(uvLocation)
+                GLES20.glVertexAttribPointer(uvLocation, 2, GLES20.GL_FLOAT, false, 4 * Float.SIZE_BYTES, buffer)
                 GLES20.glUniform4f(colorLocation, 0.15f, 0.55f + pulse * 0.25f, 0.95f, 1f)
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+                GLES20.glUniform1f(hasTextureLocation, if (textureId != 0) 1f else 0f)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+                GLES20.glUniform1i(samplerLocation, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
                 GLES20.glDisableVertexAttribArray(positionLocation)
+                GLES20.glDisableVertexAttribArray(uvLocation)
 
                 if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                     val error = EGL14.eglGetError()
-                    if (error == EGL14.EGL_CONTEXT_LOST || error == EGL14.EGL_BAD_SURFACE ||
-                        error == EGL14.EGL_BAD_NATIVE_WINDOW
-                    ) {
-                        throw IllegalStateException("EGL surface/context lost: 0x${error.toString(16)}")
-                    }
                     throw IllegalStateException("eglSwapBuffers failed: 0x${error.toString(16)}")
                 }
-
                 val remainingNs = frameIntervalNs - (System.nanoTime() - frameStartNs)
-                if (remainingNs > 0L) {
-                    try {
-                        sleep(remainingNs / 1_000_000L, (remainingNs % 1_000_000L).toInt())
-                    } catch (_: InterruptedException) {
-                        // Re-check visibility and running state immediately.
-                    }
-                }
+                if (remainingNs > 0L) try {
+                    sleep(remainingNs / 1_000_000L, (remainingNs % 1_000_000L).toInt())
+                } catch (_: InterruptedException) { }
             }
         } catch (failure: Exception) {
             if (running.get()) Log.e(TAG, "Renderer stopped after an EGL/OpenGL failure", failure)
         } finally {
-            // GL objects are deleted only while their context is current on this thread.
+            bitmap?.recycle()
             if (display != EGL14.EGL_NO_DISPLAY) {
                 if (initialized) {
-                    if (context != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE) {
-                        if (EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
-                            if (program != 0) GLES20.glDeleteProgram(program)
-                            if (vertexShader != 0) GLES20.glDeleteShader(vertexShader)
-                            if (fragmentShader != 0) GLES20.glDeleteShader(fragmentShader)
-                        }
+                    if (context != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE &&
+                        EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
+                        if (textureId != 0) GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
+                        if (program != 0) GLES20.glDeleteProgram(program)
+                        if (vertexShader != 0) GLES20.glDeleteShader(vertexShader)
+                        if (fragmentShader != 0) GLES20.glDeleteShader(fragmentShader)
                     }
-                    EGL14.eglMakeCurrent(
-                        display,
-                        EGL14.EGL_NO_SURFACE,
-                        EGL14.EGL_NO_SURFACE,
-                        EGL14.EGL_NO_CONTEXT
-                    )
-                    if (eglSurface != EGL14.EGL_NO_SURFACE) {
-                        EGL14.eglDestroySurface(display, eglSurface)
-                    }
+                    EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                    if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, eglSurface)
                     if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 }
-                // Also release a display handle when eglInitialize itself failed.
                 EGL14.eglTerminate(display)
             }
             EGL14.eglReleaseThread()
-            if (running.get()) {
-                try {
-                    onUnexpectedStop()
-                } catch (callbackFailure: RuntimeException) {
-                    Log.e(TAG, "Renderer failure callback failed", callbackFailure)
-                }
+            if (running.get()) try { onUnexpectedStop() } catch (callbackFailure: RuntimeException) {
+                Log.e(TAG, "Renderer failure callback failed", callbackFailure)
             }
         }
     }
@@ -236,9 +208,7 @@ internal class NexoraGlRenderer(
 
     private companion object {
         const val TAG = "NEXORA-Renderer"
-        const val VERTEX_SHADER =
-            "attribute vec4 aPosition; void main() { gl_Position = aPosition; }"
-        const val FRAGMENT_SHADER =
-            "precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }"
+        const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord; void main(){ gl_Position=aPosition; vTexCoord=aTexCoord; }"
+        const val FRAGMENT_SHADER = "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; uniform float uHasTexture; varying vec2 vTexCoord; void main(){ vec4 base=texture2D(uTexture,vTexCoord); gl_FragColor=mix(uColor,base,uHasTexture); }"
     }
 }

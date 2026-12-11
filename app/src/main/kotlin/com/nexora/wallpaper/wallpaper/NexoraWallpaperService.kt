@@ -1,5 +1,6 @@
 package com.nexora.wallpaper.wallpaper
 
+import com.nexora.wallpaper.library.MediaLibrary
 import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
@@ -79,6 +80,8 @@ class NexoraWallpaperService : WallpaperService() {
             candidate = NexoraGlRenderer(
                 surface = holder.surface,
                 targetFps = EngineConfig().targetFramesPerSecond,
+                contentResolver = this@NexoraWallpaperService.contentResolver,
+                imageUri = MediaLibrary(this@NexoraWallpaperService).selectedUri(),
                 initialWidth = surfaceWidth,
                 initialHeight = surfaceHeight,
                 onUnexpectedStop = { scheduleRendererRestart(candidate) }

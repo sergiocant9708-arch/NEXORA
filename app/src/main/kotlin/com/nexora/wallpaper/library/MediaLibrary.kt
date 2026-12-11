@@ -7,10 +7,11 @@ import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Small persistent catalog of user-selected image documents. No broad storage permission is needed. */
+/** Persistent catalog of user-selected image documents. */
 class MediaLibrary(context: Context) {
-    private val resolver: ContentResolver = context.applicationContext.contentResolver
-    private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val resolver: ContentResolver = appContext.contentResolver
+    private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     @Synchronized
     fun items(): List<MediaItem> {
@@ -29,7 +30,6 @@ class MediaLibrary(context: Context) {
         }
     }
 
-    /** Takes a persistable document grant before adding it to the catalog. */
     @Synchronized
     fun add(uri: Uri): MediaItem {
         val mime = resolver.getType(uri) ?: "application/octet-stream"
@@ -46,12 +46,28 @@ class MediaLibrary(context: Context) {
     fun remove(uriString: String) {
         val current = items()
         save(current.filterNot { it.uri == uriString })
+        if (selectedUri() == uriString) clearSelected()
         try {
             resolver.releasePersistableUriPermission(Uri.parse(uriString), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
-            // The provider may have already revoked the grant.
         } catch (_: IllegalArgumentException) {
-            // The URI may not have a persisted grant.
+        }
+    }
+
+    fun selectedUri(): String? = preferences.getString(KEY_SELECTED_URI, null)
+
+    @Synchronized
+    fun select(uriString: String) {
+        require(items().any { it.uri == uriString }) { "Image is not in the NEXORA library." }
+        check(preferences.edit().putString(KEY_SELECTED_URI, uriString).commit()) {
+            "Unable to save the selected wallpaper."
+        }
+    }
+
+    @Synchronized
+    fun clearSelected() {
+        check(preferences.edit().remove(KEY_SELECTED_URI).commit()) {
+            "Unable to clear the selected wallpaper."
         }
     }
 
@@ -82,6 +98,7 @@ class MediaLibrary(context: Context) {
     companion object {
         private const val PREFERENCES = "nexora_media_library"
         private const val KEY_ITEMS = "items"
+        private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
     }
 }
 

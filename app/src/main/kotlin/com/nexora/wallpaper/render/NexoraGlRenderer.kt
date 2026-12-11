@@ -57,7 +57,6 @@ internal class NexoraGlRenderer(
         var gifMovie: Movie? = null
         var gifBitmap: Bitmap? = null
         var gifCanvas: Canvas? = null
-        var gifScale = 1f
         var gifDurationMs = 0
         var gifStartNs = 0L
         var isGif = imageMimeType.equals("image/gif", ignoreCase = true) ||
@@ -98,17 +97,16 @@ internal class NexoraGlRenderer(
             if (gifMovie != null) {
                 val movie = requireNotNull(gifMovie)
                 val scale = minOf(1f, MAX_GIF_DIMENSION.toFloat() / maxOf(movie.width(), movie.height()))
-                gifScale = scale
                 val frameWidth = (movie.width() * scale).toInt().coerceAtLeast(1)
                 val frameHeight = (movie.height() * scale).toInt().coerceAtLeast(1)
                 gifBitmap = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
                 gifCanvas = Canvas(requireNotNull(gifBitmap))
                 gifCanvas?.scale(scale, scale)
-                gifDurationMs = movie.duration().coerceAtLeast(MIN_GIF_DURATION_MS)
+                gifDurationMs = movie.duration().takeIf { it > 0 }?.coerceIn(MIN_GIF_DURATION_MS, MAX_GIF_DURATION_MS) ?: DEFAULT_GIF_DURATION_MS
                 gifStartNs = System.nanoTime()
                 gifCanvas?.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
                 movie.setTime(0)
-                movie.draw(requireNotNull(gifCanvas), 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+                movie.draw(requireNotNull(gifCanvas), 0f, 0f, gifPaint)
             }
 
             check(surface.isValid) { "Android surface is no longer valid" }
@@ -192,7 +190,7 @@ internal class NexoraGlRenderer(
                     movie.setTime(frameTime)
                     val canvas = requireNotNull(gifCanvas)
                     canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
-                    movie.draw(canvas, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+                    movie.draw(canvas, 0f, 0f, gifPaint)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
                     GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, gifFrame)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
@@ -276,6 +274,9 @@ internal class NexoraGlRenderer(
         const val TAG = "NEXORA-Renderer"
         const val MAX_GIF_DIMENSION = 2048
         const val MIN_GIF_DURATION_MS = 100
+        const val MAX_GIF_DURATION_MS = 120_000
+        const val DEFAULT_GIF_DURATION_MS = 1_000
+        val gifPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord; void main(){ gl_Position=aPosition; vTexCoord=aTexCoord; }"
         const val FRAGMENT_SHADER = "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; uniform float uHasTexture; varying vec2 vTexCoord; void main(){ vec4 base=texture2D(uTexture,vTexCoord); gl_FragColor=mix(uColor,base,uHasTexture); }"
     }

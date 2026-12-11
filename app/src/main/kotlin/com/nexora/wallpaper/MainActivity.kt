@@ -32,13 +32,17 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val description = TextView(this).apply {
-            text = "Your screen. Your universe. Your rules.\n\nLocal library — image import"
+            text = "Your screen. Your universe. Your rules.\n\nLocal library — images and animated GIFs"
             textSize = 16f
             gravity = Gravity.CENTER
         }
         val importImage = Button(this).apply {
             text = "Import image"
             setOnClickListener { openImagePicker() }
+        }
+        val importGif = Button(this).apply {
+            text = "Import animated GIF"
+            setOnClickListener { openMediaPicker("image/gif", REQUEST_GIF) }
         }
         val openPreview = Button(this).apply {
             text = "Preview live wallpaper"
@@ -57,6 +61,9 @@ class MainActivity : Activity() {
             addView(importImage, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 20 })
+            addView(importGif, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8 })
             addView(openPreview, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 8 })
@@ -75,14 +82,16 @@ class MainActivity : Activity() {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
     )
 
-    private fun openImagePicker() {
+    private fun openImagePicker() = openMediaPicker("image/*", REQUEST_IMAGE)
+
+    private fun openMediaPicker(mimeType: String, requestCode: Int) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
+            type = mimeType
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         try {
-            startActivityForResult(picker, REQUEST_IMAGE)
+            startActivityForResult(picker, requestCode)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "No document picker is available on this device.", Toast.LENGTH_LONG).show()
         }
@@ -91,7 +100,7 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker result contract for broad Android compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_IMAGE || resultCode != RESULT_OK) return
+        if ((requestCode != REQUEST_IMAGE && requestCode != REQUEST_GIF) || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         val grantedFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
         if (data.flags and grantedFlags == 0) {
@@ -169,5 +178,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_IMAGE = 4101
+        private const val REQUEST_GIF = 4102
     }
 }

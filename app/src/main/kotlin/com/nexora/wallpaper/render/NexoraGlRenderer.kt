@@ -34,6 +34,7 @@ internal class NexoraGlRenderer(
     private val contentResolver: ContentResolver,
     private val imageUri: String?,
     private val imageMimeType: String?,
+    private val muteVideoAudio: Boolean,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -182,6 +183,7 @@ internal class NexoraGlRenderer(
                         ?: error("Unable to open selected video")
                     setDataSource(requireNotNull(videoFileDescriptor).fileDescriptor)
                     setSurface(videoSurface)
+                    if (muteVideoAudio) setVolume(0f, 0f)
                     isLooping = true
                     prepare()
                     start()

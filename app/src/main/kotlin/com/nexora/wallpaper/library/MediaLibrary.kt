@@ -56,6 +56,11 @@ class MediaLibrary(context: Context) {
 
     fun selectedUri(): String? = preferences.getString(KEY_SELECTED_URI, null)
 
+    fun selectedItem(): MediaItem? {
+        val selected = selectedUri() ?: return null
+        return items().firstOrNull { it.uri == selected }
+    }
+
     @Synchronized
     fun select(uriString: String) {
         require(items().any { it.uri == uriString }) { "Image is not in the NEXORA library." }

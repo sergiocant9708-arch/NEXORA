@@ -30,7 +30,7 @@
 - [x] List imported images and remove entries from the catalog.
 - [ ] Generate thumbnails and image dimensions.
 - [ ] Connect selected library images to the live wallpaper renderer.
-- [ ] Add GIF import and playback.
+- [x] Add a dedicated animated-GIF import action and OpenGL frame playback.\n- [ ] Verify GIF looping, frame pacing and battery use on physical devices.
 
 ## Milestone 0.5 — Video and interactive scenes
 - [ ] Add supported video formats with Media3 playback.

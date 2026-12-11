@@ -1,6 +1,7 @@
 package com.nexora.wallpaper.render
 
 import android.content.ContentResolver
+import android.os.ParcelFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -59,6 +60,7 @@ internal class NexoraGlRenderer(
         var videoSurfaceTexture: SurfaceTexture? = null
         var videoSurface: Surface? = null
         var mediaPlayer: MediaPlayer? = null
+        var videoFileDescriptor: ParcelFileDescriptor? = null
         val isVideo = imageMimeType?.startsWith("video/") == true
         var initialized = false
         var bitmap: Bitmap? = null
@@ -176,7 +178,9 @@ internal class NexoraGlRenderer(
                 videoSurfaceTexture = SurfaceTexture(videoTextureId)
                 videoSurface = Surface(videoSurfaceTexture)
                 mediaPlayer = MediaPlayer().apply {
-                    setDataSource(contentResolver, Uri.parse(imageUri))
+                    videoFileDescriptor = contentResolver.openFileDescriptor(Uri.parse(imageUri), "r")
+                        ?: error("Unable to open selected video")
+                    setDataSource(requireNotNull(videoFileDescriptor).fileDescriptor)
                     setSurface(videoSurface)
                     isLooping = true
                     prepare()
@@ -274,6 +278,7 @@ internal class NexoraGlRenderer(
         } finally {
             try { mediaPlayer?.stop() } catch (_: IllegalStateException) { }
             mediaPlayer?.release()
+            videoFileDescriptor?.close()
             videoSurface?.release()
             videoSurfaceTexture?.release()
             bitmap?.recycle()

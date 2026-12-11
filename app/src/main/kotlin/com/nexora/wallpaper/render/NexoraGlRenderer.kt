@@ -64,26 +64,35 @@ internal class NexoraGlRenderer(
             imageUri?.substringBefore('?')?.endsWith(".gif", ignoreCase = true) == true
 
         try {
-            // Decode media away from the UI thread. All GL calls remain on this EGL worker.
+            // Decode media away from the UI thread. Use a fresh stream for each decoder:
+            // Movie may consume its stream, so BitmapFactory must never share that stream.
             if (imageUri != null) {
-                try {
-                    contentResolver.openInputStream(Uri.parse(imageUri))?.use { input ->
-                        if (isGif) {
+                val uri = Uri.parse(imageUri)
+                if (isGif) {
+                    try {
+                        contentResolver.openInputStream(uri)?.use { input ->
                             gifMovie = Movie.decodeStream(input)
-                            if (gifMovie == null || gifMovie?.width() ?: 0 <= 0 || gifMovie?.height() ?: 0 <= 0) {
-                                Log.w(TAG, "GIF decode failed; trying static image fallback")
-                                gifMovie = null
-                                isGif = false
-                            }
                         }
-                        if (gifMovie == null) {
-                            contentResolver.openInputStream(Uri.parse(imageUri))?.use { second ->
-                                bitmap = BitmapFactory.decodeStream(second)
-                            }
+                        if (gifMovie == null || gifMovie?.width() ?: 0 <= 0 || gifMovie?.height() ?: 0 <= 0) {
+                            Log.w(TAG, "GIF decoder returned no frames; trying static image fallback")
+                            gifMovie = null
+                            isGif = false
                         }
+                    } catch (failure: Exception) {
+                        Log.w(TAG, "GIF decode failed; trying static image fallback", failure)
+                        gifMovie = null
+                        isGif = false
                     }
-                } catch (failure: Exception) {
-                    Log.w(TAG, "Selected image could not be decoded; using diagnostic fallback", failure)
+                }
+                if (gifMovie == null) {
+                    try {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            bitmap = BitmapFactory.decodeStream(input)
+                        }
+                        if (bitmap == null) Log.e(TAG, "Selected image decoder returned null for $uri")
+                    } catch (failure: Exception) {
+                        Log.w(TAG, "Selected image could not be decoded; using diagnostic fallback", failure)
+                    }
                 }
             }
             if (gifMovie != null) {

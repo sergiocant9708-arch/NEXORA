@@ -2,9 +2,9 @@ name: Android build
 
 on:
   pull_request:
-    branches: [main, "foundation/0.1.0", "engine/0.2.0-clean", "release/**"]
+    branches: [main, "foundation/0.1.0", "engine/0.2.0-clean", "release/**", "media/**"]
   push:
-    branches: [main, "engine/**", "release/**", "media/**"]
+    branches: [main, "engine/**", "release/**", "media/**", "fix/**"]
 
 permissions:
   contents: read

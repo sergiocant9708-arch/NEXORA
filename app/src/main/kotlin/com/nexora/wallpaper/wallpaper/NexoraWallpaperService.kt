@@ -81,8 +81,11 @@ class NexoraWallpaperService : WallpaperService() {
                 surface = holder.surface,
                 targetFps = EngineConfig().targetFramesPerSecond,
                 contentResolver = this@NexoraWallpaperService.contentResolver,
-                imageUri = MediaLibrary(this@NexoraWallpaperService).selectedItem()?.uri,
-                imageMimeType = MediaLibrary(this@NexoraWallpaperService).selectedItem()?.mimeType,
+                // Keep the original persisted URI as the source of truth for backward compatibility.
+                imageUri = MediaLibrary(this@NexoraWallpaperService).selectedUri(),
+                imageMimeType = MediaLibrary(this@NexoraWallpaperService).selectedUri()?.let { uri ->
+                    contentResolver.getType(android.net.Uri.parse(uri))
+                },
                 initialWidth = surfaceWidth,
                 initialHeight = surfaceHeight,
                 onUnexpectedStop = { scheduleRendererRestart(candidate) }

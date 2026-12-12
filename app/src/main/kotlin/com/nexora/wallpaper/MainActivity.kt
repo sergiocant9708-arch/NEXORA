@@ -2,6 +2,8 @@ package com.nexora.wallpaper
 
 import android.app.Activity
 import android.app.WallpaperManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent

@@ -22,6 +22,8 @@ import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 class MainActivity : Activity() {
     private lateinit var library: MediaLibrary
     private lateinit var libraryContent: LinearLayout
+    private lateinit var categoryBar: LinearLayout
+    private var selectedCategory = "Todo"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +52,7 @@ class MainActivity : Activity() {
         libraryContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP; setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.rgb(18, 20, 24))
             addView(title, matchWrap())
             addView(description, matchWrap().apply { topMargin = 16 })
             addView(gallery, matchWrap().apply { topMargin = 20 })
@@ -57,8 +60,10 @@ class MainActivity : Activity() {
             addView(gif, matchWrap().apply { topMargin = 8 })
             addView(preview, matchWrap().apply { topMargin = 8 })
             addView(TextView(this@MainActivity).apply {
-                text = "MI BIBLIOTECA"; textSize = 14f; setPadding(0, 24, 0, 8)
+                text = "MI BIBLIOTECA"; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 24, 0, 8)
             }, matchWrap())
+            categoryBar = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+            addView(categoryBar, matchWrap().apply { bottomMargin = 12 })
             addView(libraryContent, matchWrap())
         }
         setContentView(content)
@@ -111,16 +116,54 @@ class MainActivity : Activity() {
     }
 
     private fun renderLibrary() {
+        val all = library.items()
+        val categories = listOf("Todo", "Fotos", "GIF", "Videos")
+        categoryBar.removeAllViews()
+        categories.forEach { category ->
+            val count = when (category) {
+                "Todo" -> all.size
+                "Fotos" -> all.count { !it.mimeType.startsWith("video/") && it.mimeType != "image/gif" }
+                "GIF" -> all.count { it.mimeType == "image/gif" }
+                else -> all.count { it.mimeType.startsWith("video/") }
+            }
+            val tab = TextView(this).apply {
+                text = "$category  $count"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(12, 12, 12, 12)
+                setTextColor(if (selectedCategory == category) Color.rgb(15, 30, 30) else Color.LTGRAY)
+                background = GradientDrawable().apply {
+                    setColor(if (selectedCategory == category) Color.rgb(112, 211, 199) else Color.rgb(48, 54, 62))
+                    cornerRadius = 28f
+                }
+                setOnClickListener { selectedCategory = category; renderLibrary() }
+            }
+            categoryBar.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (category != "Todo") marginStart = 6
+            })
+        }
+        val visible = when (selectedCategory) {
+            "Fotos" -> all.filter { !it.mimeType.startsWith("video/") && it.mimeType != "image/gif" }
+            "GIF" -> all.filter { it.mimeType == "image/gif" }
+            "Videos" -> all.filter { it.mimeType.startsWith("video/") }
+            else -> all
+        }
         libraryContent.removeAllViews()
-        val items = library.items()
-        if (items.isEmpty()) {
-            libraryContent.addView(TextView(this).apply { text = "Todavía no hay archivos importados." })
-        } else items.forEach { libraryContent.addView(createItemRow(it), matchWrap()) }
+        if (visible.isEmpty()) {
+            libraryContent.addView(TextView(this).apply {
+                text = if (all.isEmpty()) "Tu biblioteca está vacía. Añade fotos, GIF o videos." else "No hay archivos en esta categoría."
+                textSize = 14f
+                setTextColor(Color.LTGRAY)
+                setPadding(16, 24, 16, 24)
+                background = GradientDrawable().apply { setColor(Color.rgb(39, 44, 52)); cornerRadius = 20f }
+            })
+        } else visible.forEach { libraryContent.addView(createItemRow(it), matchWrap()) }
     }
 
     private fun createItemRow(item: MediaItem): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, 8, 0, 8)
+        setPadding(16, 14, 16, 14)
+        background = GradientDrawable().apply { setColor(Color.rgb(39, 44, 52)); cornerRadius = 22f }
 
         val actions = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -131,6 +174,7 @@ class MainActivity : Activity() {
             val kind = if (item.mimeType.startsWith("video/")) "▶ " else if (item.mimeType == "image/gif") "GIF " else "▧ "
             text = prefix + kind + item.name
             textSize = 14f
+            setTextColor(Color.WHITE)
             maxLines = 2
         }
         actions.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -149,7 +193,8 @@ class MainActivity : Activity() {
 
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {
-                text = "Sin audio (silenciar este video)"
+                text = "Silenciar audio del video"
+                setTextColor(Color.LTGRAY)
                 isChecked = library.isVideoMuted(item.uri)
                 setOnCheckedChangeListener { _, muted ->
                     try {

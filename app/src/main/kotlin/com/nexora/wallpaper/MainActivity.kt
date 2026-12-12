@@ -268,54 +268,138 @@ class MainActivity : Activity() {
 
     private fun createItemRow(item: MediaItem): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(14), dp(14), dp(14))
+        setPadding(dp(12), dp(12), dp(12), dp(12))
         background = rounded(panel, 20)
+
+        val previewFrame = android.widget.FrameLayout(this@MainActivity).apply {
+            background = rounded(Color.rgb(9, 13, 21), 14)
+            clipToOutline = true
+        }
+        val thumbnail = android.widget.ImageView(this@MainActivity).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Vista previa del archivo"
+        }
+        previewFrame.addView(thumbnail, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        val typeLabel = TextView(this@MainActivity).apply {
+            text = when {
+                item.mimeType.startsWith("video/") -> "▶ VIDEO"
+                item.mimeType == "image/gif" -> "GIF ANIMADO"
+                else -> "FOTO"
+            }
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            background = rounded(Color.rgb(12, 18, 28), 9)
+        }
+        previewFrame.addView(typeLabel, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START
+        ).apply { leftMargin = dp(9); topMargin = dp(9) })
+        addView(previewFrame, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(156)
+        ))
+        loadLibraryThumbnail(item, thumbnail)
+
+        val titleRow = LinearLayout(this@MainActivity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(11), 0, dp(9))
+        }
+        val selected = library.selectedUri() == item.uri
+        titleRow.addView(TextView(this@MainActivity).apply {
+            text = item.name
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (selected) titleRow.addView(TextView(this@MainActivity).apply {
+            text = "EN USO"
+            textSize = 9f
+            setTextColor(Color.rgb(8, 29, 28))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = rounded(accent, 10)
+        })
+        addView(titleRow, matchWrap())
 
         val actions = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val name = TextView(this@MainActivity).apply {
-            val prefix = if (library.selectedUri() == item.uri) "✓ " else ""
-            val kind = if (item.mimeType.startsWith("video/")) "▶ " else if (item.mimeType == "image/gif") "GIF " else "▧ "
-            text = prefix + kind + item.name
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            maxLines = 2
-        }
-        actions.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actions.addView(Button(this@MainActivity).apply {
-            text = "Usar"
-            setOnClickListener {
-                try { library.select(item.uri); renderLibrary() }
-                catch (failure: Exception) { Toast.makeText(this@MainActivity, failure.message ?: "Error", Toast.LENGTH_LONG).show() }
+        actions.addView(action(if (selected) "Seleccionado" else "Usar fondo",
+            if (selected) Color.rgb(43, 57, 69) else accent,
+            if (selected) Color.WHITE else Color.rgb(8, 29, 28)) {
+            try {
+                library.select(item.uri)
+                renderLibrary()
+            } catch (failure: Exception) {
+                Toast.makeText(this@MainActivity, failure.message ?: "No se pudo seleccionar", Toast.LENGTH_LONG).show()
             }
-        })
-        actions.addView(Button(this@MainActivity).apply {
-            text = "Quitar"
-            setOnClickListener { library.remove(item.uri); renderLibrary() }
-        })
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        actions.addView(action("Quitar", Color.rgb(43, 37, 48), Color.rgb(255, 164, 174)) {
+            library.remove(item.uri)
+            renderLibrary()
+        }, LinearLayout.LayoutParams(dp(82), dp(40)).apply { marginStart = dp(8) })
         addView(actions, matchWrap())
 
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {
                 text = "Silenciar audio"
-                setTextColor(Color.rgb(158, 170, 183))
+                textSize = 12f
+                setTextColor(muted)
                 isChecked = library.isVideoMuted(item.uri)
-                setOnCheckedChangeListener { _, muted ->
+                setOnCheckedChangeListener { _, isMuted ->
                     try {
-                        library.setVideoMuted(item.uri, muted)
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (muted) "Video silenciado" else "Audio del video activado",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        library.setVideoMuted(item.uri, isMuted)
                     } catch (failure: Exception) {
-                        isChecked = !muted
-                        Toast.makeText(this@MainActivity, failure.message ?: "No se pudo guardar la opción", Toast.LENGTH_LONG).show()
+                        isChecked = !isMuted
+                        Toast.makeText(this@MainActivity, failure.message ?: "No se pudo guardar", Toast.LENGTH_LONG).show()
                     }
                 }
             }, matchWrap())
+        }
+    }
+
+    private fun loadLibraryThumbnail(item: MediaItem, target: android.widget.ImageView) {
+        try {
+            val uri = Uri.parse(item.uri)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                target.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(dp(480), dp(300)), null))
+            } else if (item.mimeType.startsWith("video/")) {
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this, uri)
+                    target.setImageBitmap(retriever.getFrameAtTime(0))
+                } finally {
+                    retriever.release()
+                }
+            } else if (item.mimeType == "image/gif") {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val movie = android.graphics.Movie.decodeStream(stream)
+                    if (movie != null) {
+                        val bitmap = android.graphics.Bitmap.createBitmap(
+                            dp(480), dp(300), android.graphics.Bitmap.Config.ARGB_8888
+                        )
+                        val canvas = android.graphics.Canvas(bitmap)
+                        val scale = minOf(dp(480).toFloat() / movie.width(), dp(300).toFloat() / movie.height())
+                        canvas.save()
+                        canvas.scale(scale, scale)
+                        movie.draw(canvas, 0f, 0f)
+                        canvas.restore()
+                        target.setImageBitmap(bitmap)
+                    }
+                }
+            } else {
+                contentResolver.openInputStream(uri)?.use {
+                    target.setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))
+                }
+            }
+        } catch (_: Exception) {
+            target.setImageResource(android.R.drawable.ic_menu_report_image)
         }
     }
 

@@ -30,31 +30,31 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
-        val title = TextView(this).apply { text = "NEXORA"; textSize = 28f; gravity = Gravity.CENTER }
+        val title = TextView(this).apply { text = "NEXORA"; textSize = 30f; letterSpacing = .14f; gravity = Gravity.CENTER; setTextColor(Color.WHITE) }
         val description = TextView(this).apply {
-            text = "Fondos animados para tu pantalla\n\nFotos, GIF y videos desde tu galería"
-            textSize = 16f; gravity = Gravity.CENTER
+            text = "Dale vida a tu pantalla\nTus fotos, GIF y videos como fondos animados."
+            textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
         }
         val gallery = Button(this).apply {
-            text = "Elegir fotos o videos de la galería"
+            text = "＋  Elegir desde la galería"
             setOnClickListener { openGalleryPicker() }
         }
         val video = Button(this).apply {
-            text = "Importar video"
+            text = "＋  Importar video"
             setOnClickListener { openMediaPicker("video/*", REQUEST_VIDEO) }
         }
         val gif = Button(this).apply {
-            text = "Importar GIF animado"
+            text = "＋  Importar GIF"
             setOnClickListener { openMediaPicker("image/gif", REQUEST_GIF) }
         }
         val preview = Button(this).apply {
-            text = "Vista previa del fondo animado"
+            text = "▶  Vista previa y aplicar fondo"
             setOnClickListener { openWallpaperPreview() }
         }
         libraryContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP; setPadding(32, 32, 32, 32)
-            setBackgroundColor(Color.rgb(18, 20, 24))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP; setPadding(24, 24, 24, 28)
+            setBackgroundColor(Color.rgb(15, 18, 23))
             addView(title, matchWrap())
             addView(description, matchWrap().apply { topMargin = 16 })
             addView(gallery, matchWrap().apply { topMargin = 20 })
@@ -62,12 +62,14 @@ class MainActivity : Activity() {
             addView(gif, matchWrap().apply { topMargin = 8 })
             addView(preview, matchWrap().apply { topMargin = 8 })
             addView(TextView(this@MainActivity).apply {
-                text = "MI BIBLIOTECA"; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 24, 0, 8)
+                text = "MI BIBLIOTECA"; textSize = 21f; setTextColor(Color.WHITE); setPadding(0, 28, 0, 12)
             }, matchWrap())
             categoryBar = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
             addView(categoryBar, matchWrap().apply { bottomMargin = 12 })
             addView(libraryContent, matchWrap())
         }
+        window.statusBarColor = Color.rgb(15, 18, 23)
+        window.navigationBarColor = Color.rgb(15, 18, 23)
         setContentView(content)
         renderLibrary()
     }
@@ -132,11 +134,11 @@ class MainActivity : Activity() {
                 text = "$category  $count"
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setPadding(12, 12, 12, 12)
-                setTextColor(if (selectedCategory == category) Color.rgb(15, 30, 30) else Color.LTGRAY)
+                setPadding(16, 10, 16, 10)
+                setTextColor(if (selectedCategory == category) Color.rgb(12, 31, 30) else Color.rgb(158, 170, 183))
                 background = GradientDrawable().apply {
-                    setColor(if (selectedCategory == category) Color.rgb(112, 211, 199) else Color.rgb(48, 54, 62))
-                    cornerRadius = 28f
+                    setColor(if (selectedCategory == category) Color.rgb(105, 220, 202) else Color.rgb(27, 32, 40))
+                    cornerRadius = 40f
                 }
                 setOnClickListener { selectedCategory = category; renderLibrary() }
             }
@@ -156,16 +158,16 @@ class MainActivity : Activity() {
                 text = if (all.isEmpty()) "Tu biblioteca está vacía. Añade fotos, GIF o videos." else "No hay archivos en esta categoría."
                 textSize = 14f
                 setTextColor(Color.LTGRAY)
-                setPadding(16, 24, 16, 24)
-                background = GradientDrawable().apply { setColor(Color.rgb(39, 44, 52)); cornerRadius = 20f }
+                setPadding(20, 28, 20, 28)
+                background = GradientDrawable().apply { setColor(Color.rgb(27, 32, 40)); cornerRadius = 24f }
             })
         } else visible.forEach { libraryContent.addView(createItemRow(it), matchWrap()) }
     }
 
     private fun createItemRow(item: MediaItem): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(16, 14, 16, 14)
-        background = GradientDrawable().apply { setColor(Color.rgb(39, 44, 52)); cornerRadius = 22f }
+        setPadding(16, 16, 16, 16)
+        background = GradientDrawable().apply { setColor(Color.rgb(27, 32, 40)); cornerRadius = 24f }
 
         val actions = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -195,8 +197,8 @@ class MainActivity : Activity() {
 
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {
-                text = "Silenciar audio del video"
-                setTextColor(Color.LTGRAY)
+                text = "Silenciar audio"
+                setTextColor(Color.rgb(158, 170, 183))
                 isChecked = library.isVideoMuted(item.uri)
                 setOnCheckedChangeListener { _, muted ->
                     try {

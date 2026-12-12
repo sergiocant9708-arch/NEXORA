@@ -31,7 +31,6 @@ class MainActivity : Activity() {
     private val panel = Color.rgb(23, 29, 42)
     private val accent = Color.rgb(105, 231, 207)
     private val muted = Color.rgb(158, 171, 190)
-    private lateinit var selectedSummary: TextView
     private lateinit var selectedPreview: android.widget.ImageView
     private lateinit var countSummary: TextView
 
@@ -71,10 +70,6 @@ class MainActivity : Activity() {
         hero.addView(selectedPreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply {
             topMargin = dp(12)
         })
-        selectedSummary = label("Aún no has seleccionado un fondo", 14f, Color.WHITE, true).apply {
-            setPadding(0, dp(12), 0, dp(10))
-        }
-        hero.addView(selectedSummary, matchWrap())
         hero.addView(action("Vista previa y aplicar", accent, Color.rgb(8, 29, 28)) {
             openWallpaperPreview()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
@@ -204,8 +199,7 @@ class MainActivity : Activity() {
         val all = library.items()
         countSummary.text = "${all.size} ELEMENTOS"
         val selected = library.selectedItem()
-        selectedSummary.text = selected?.name ?: "Aún no has seleccionado un fondo"
-        if (selected != null) loadPreview(selected)
+        if (selected != null) loadPreview(selected) else selectedPreview.setImageDrawable(null)
         val categories = listOf("Todo", "Fotos", "GIF", "Videos")
         categoryBar.removeAllViews()
         categories.forEach { category ->
@@ -253,7 +247,13 @@ class MainActivity : Activity() {
         try {
             val uri = Uri.parse(item.uri)
             if (item.mimeType.startsWith("video/")) {
-                selectedPreview.setImageResource(android.R.drawable.ic_media_play)
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this, uri)
+                    selectedPreview.setImageBitmap(retriever.getFrameAtTime(0))
+                } finally {
+                    retriever.release()
+                }
             } else if (android.os.Build.VERSION.SDK_INT >= 29) {
                 selectedPreview.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(dp(420), dp(220)), null))
             } else {
@@ -303,28 +303,19 @@ class MainActivity : Activity() {
         ))
         loadLibraryThumbnail(item, thumbnail)
 
-        val titleRow = LinearLayout(this@MainActivity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(11), 0, dp(9))
+        if (library.selectedUri() == item.uri) {
+            previewFrame.addView(TextView(this@MainActivity).apply {
+                text = "EN USO"
+                textSize = 10f
+                setTextColor(Color.rgb(8, 29, 28))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = rounded(accent, 10)
+            }, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply { rightMargin = dp(9); bottomMargin = dp(9) })
         }
-        val selected = library.selectedUri() == item.uri
-        titleRow.addView(TextView(this@MainActivity).apply {
-            text = item.name
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (selected) titleRow.addView(TextView(this@MainActivity).apply {
-            text = "EN USO"
-            textSize = 9f
-            setTextColor(Color.rgb(8, 29, 28))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = rounded(accent, 10)
-        })
-        addView(titleRow, matchWrap())
 
         val actions = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL

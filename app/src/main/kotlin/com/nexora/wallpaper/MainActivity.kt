@@ -119,23 +119,53 @@ class MainActivity : Activity() {
     }
 
     private fun createItemRow(item: MediaItem): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, 8, 0, 8)
+
+        val actions = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val name = TextView(this@MainActivity).apply {
             val prefix = if (library.selectedUri() == item.uri) "✓ " else ""
             val kind = if (item.mimeType.startsWith("video/")) "▶ " else if (item.mimeType == "image/gif") "GIF " else "▧ "
-            text = prefix + kind + item.name; textSize = 14f; maxLines = 2
+            text = prefix + kind + item.name
+            textSize = 14f
+            maxLines = 2
         }
-        addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(Button(this@MainActivity).apply {
+        actions.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.addView(Button(this@MainActivity).apply {
             text = "Usar"
             setOnClickListener {
                 try { library.select(item.uri); renderLibrary() }
                 catch (failure: Exception) { Toast.makeText(this@MainActivity, failure.message ?: "Error", Toast.LENGTH_LONG).show() }
             }
         })
-        addView(Button(this@MainActivity).apply {
-            text = "Quitar"; setOnClickListener { library.remove(item.uri); renderLibrary() }
+        actions.addView(Button(this@MainActivity).apply {
+            text = "Quitar"
+            setOnClickListener { library.remove(item.uri); renderLibrary() }
         })
+        addView(actions, matchWrap())
+
+        if (item.mimeType.startsWith("video/")) {
+            addView(Switch(this@MainActivity).apply {
+                text = "Sin audio (silenciar este video)"
+                isChecked = library.isVideoMuted(item.uri)
+                setOnCheckedChangeListener { _, muted ->
+                    try {
+                        library.setVideoMuted(item.uri, muted)
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (muted) "Video silenciado" else "Audio del video activado",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } catch (failure: Exception) {
+                        isChecked = !muted
+                        Toast.makeText(this@MainActivity, failure.message ?: "No se pudo guardar la opción", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, matchWrap())
+        }
     }
 
     private fun openWallpaperPreview() {

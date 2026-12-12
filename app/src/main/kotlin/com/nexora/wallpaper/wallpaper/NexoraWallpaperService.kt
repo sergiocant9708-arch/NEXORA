@@ -76,16 +76,22 @@ class NexoraWallpaperService : WallpaperService() {
             if (renderer?.isAlive == true) return
             renderer = null
 
+            val mediaLibrary = MediaLibrary(this@NexoraWallpaperService)
+            val selectedUri = mediaLibrary.selectedUri()
+            val selectedMimeType = selectedUri?.let { uri ->
+                contentResolver.getType(android.net.Uri.parse(uri))
+            }
+            val muteSelectedVideo = selectedUri?.let(mediaLibrary::isVideoMuted) == true
+
             lateinit var candidate: NexoraGlRenderer
             candidate = NexoraGlRenderer(
                 surface = holder.surface,
                 targetFps = EngineConfig().targetFramesPerSecond,
                 contentResolver = this@NexoraWallpaperService.contentResolver,
                 // Keep the original persisted URI as the source of truth for backward compatibility.
-                imageUri = MediaLibrary(this@NexoraWallpaperService).selectedUri(),
-                imageMimeType = MediaLibrary(this@NexoraWallpaperService).selectedUri()?.let { uri ->
-                    contentResolver.getType(android.net.Uri.parse(uri))
-                },
+                imageUri = selectedUri,
+                imageMimeType = selectedMimeType,
+                muteVideoAudio = muteSelectedVideo,
                 initialWidth = surfaceWidth,
                 initialHeight = surfaceHeight,
                 onUnexpectedStop = { scheduleRendererRestart(candidate) }

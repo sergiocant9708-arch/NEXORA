@@ -23,6 +23,7 @@ import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 
 class MainActivity : Activity() {
     private lateinit var library: MediaLibrary
+    private lateinit var offlineCatalog: com.nexora.wallpaper.library.OfflineWallpaperCatalog
     private lateinit var libraryContent: LinearLayout
     private lateinit var categoryBar: LinearLayout
     private var selectedCategory = "Todo"
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
+        offlineCatalog = com.nexora.wallpaper.library.OfflineWallpaperCatalog(this)
         window.statusBarColor = bg
         window.navigationBarColor = bg
 
@@ -86,6 +88,32 @@ class MainActivity : Activity() {
         imports.addView(importTile("GIF", "Animados") { openMediaPicker("image/gif", REQUEST_GIF) },
             LinearLayout.LayoutParams(0, dp(100), 1f).apply { marginStart = dp(5) })
         page.addView(imports, matchWrap())
+
+        page.addView(section("INCLUIDOS EN NEXORA", "Fondos sin Internet"), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(25); bottomMargin = dp(12) })
+        val offlinePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(panel, 20)
+        }
+        offlineCatalog.categories().forEach { category ->
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, dp(7))
+            }
+            row.addView(label(category.title, 14f, Color.WHITE, true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val count = category.items.size
+            row.addView(label("$count/\${category.minimum}–\${category.maximum}",
+                11f, if (count >= category.minimum) accent else muted, true))
+            offlinePanel.addView(row, matchWrap())
+        }
+        offlinePanel.addView(label(
+            "Catálogo preparado. Los videos aparecerán aquí cuando se incorporen archivos con licencia verificada.",
+            11f, muted
+        ).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        page.addView(offlinePanel, matchWrap())
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(label("Mi biblioteca", 22f, Color.WHITE, true),

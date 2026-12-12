@@ -27,56 +27,137 @@ class MainActivity : Activity() {
     private lateinit var categoryBar: LinearLayout
     private var selectedCategory = "Todo"
 
+    private val bg = Color.rgb(10, 13, 20)
+    private val panel = Color.rgb(23, 29, 42)
+    private val accent = Color.rgb(105, 231, 207)
+    private val muted = Color.rgb(158, 171, 190)
+    private lateinit var selectedSummary: TextView
+    private lateinit var selectedPreview: android.widget.ImageView
+    private lateinit var countSummary: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
-        val title = TextView(this).apply { text = "NEXORA"; textSize = 30f; letterSpacing = .14f; gravity = Gravity.CENTER; setTextColor(Color.WHITE) }
-        val description = TextView(this).apply {
-            text = "Dale vida a tu pantalla\nTus fotos, GIF y videos como fondos animados."
-            textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        val scroll = android.widget.ScrollView(this).apply { clipToPadding = false; setPadding(0, 0, 0, dp(20)) }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(24))
         }
-        val gallery = Button(this).apply {
-            text = "＋  Elegir desde la galería"
-            setOnClickListener { openGalleryPicker() }
+        val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        brand.addView(label("NEXORA", 27f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+        brand.addView(label("LIVE WALLPAPER", 10f, accent, true))
+        page.addView(brand, matchWrap())
+        page.addView(label("Tu pantalla,\ntu estilo.", 31f, Color.WHITE, true).apply {
+            setPadding(0, dp(22), 0, dp(5))
+        }, matchWrap())
+        page.addView(label("Tus fotos, GIF y videos como fondos animados.", 14f, muted).apply {
+            setPadding(0, 0, 0, dp(18))
+        }, matchWrap())
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(panel, 24)
         }
-        val video = Button(this).apply {
-            text = "＋  Importar video"
-            setOnClickListener { openMediaPicker("video/*", REQUEST_VIDEO) }
+        hero.addView(label("FONDO ACTUAL   •   LIVE", 10f, accent, true), matchWrap())
+        selectedPreview = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = rounded(Color.rgb(12, 17, 27), 16)
         }
-        val gif = Button(this).apply {
-            text = "＋  Importar GIF"
-            setOnClickListener { openMediaPicker("image/gif", REQUEST_GIF) }
+        hero.addView(selectedPreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply {
+            topMargin = dp(12)
+        })
+        selectedSummary = label("Aún no has seleccionado un fondo", 14f, Color.WHITE, true).apply {
+            setPadding(0, dp(12), 0, dp(10))
         }
-        val preview = Button(this).apply {
-            text = "▶  Vista previa y aplicar fondo"
-            setOnClickListener { openWallpaperPreview() }
-        }
+        hero.addView(selectedSummary, matchWrap())
+        hero.addView(action("Vista previa y aplicar", accent, Color.rgb(8, 29, 28)) {
+            openWallpaperPreview()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+        page.addView(hero, matchWrap())
+
+        page.addView(section("AÑADIR CONTENIDO", "Importa tus archivos"), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(25); bottomMargin = dp(12) })
+        val imports = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        imports.addView(importTile("▧", "Fotos") { openGalleryPicker() },
+            LinearLayout.LayoutParams(0, dp(100), 1f).apply { marginEnd = dp(5) })
+        imports.addView(importTile("▶", "Videos") { openMediaPicker("video/*", REQUEST_VIDEO) },
+            LinearLayout.LayoutParams(0, dp(100), 1f).apply { leftMargin = dp(5); rightMargin = dp(5) })
+        imports.addView(importTile("GIF", "Animados") { openMediaPicker("image/gif", REQUEST_GIF) },
+            LinearLayout.LayoutParams(0, dp(100), 1f).apply { marginStart = dp(5) })
+        page.addView(imports, matchWrap())
+
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(label("Mi biblioteca", 22f, Color.WHITE, true),
+            LinearLayout.LayoutParams(0, dp(38), 1f))
+        countSummary = label("0 ELEMENTOS", 10f, muted, true)
+        header.addView(countSummary)
+        page.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(27); bottomMargin = dp(10) })
+        categoryBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        page.addView(categoryBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         libraryContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP; setPadding(24, 24, 24, 28)
-            setBackgroundColor(Color.rgb(15, 18, 23))
-            addView(title, matchWrap())
-            addView(description, matchWrap().apply { topMargin = 16 })
-            addView(gallery, matchWrap().apply { topMargin = 20 })
-            addView(video, matchWrap().apply { topMargin = 8 })
-            addView(gif, matchWrap().apply { topMargin = 8 })
-            addView(preview, matchWrap().apply { topMargin = 8 })
-            addView(TextView(this@MainActivity).apply {
-                text = "MI BIBLIOTECA"; textSize = 21f; setTextColor(Color.WHITE); setPadding(0, 28, 0, 12)
-            }, matchWrap())
-            categoryBar = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            addView(categoryBar, matchWrap().apply { bottomMargin = 12 })
-            addView(libraryContent, matchWrap())
-        }
-        window.statusBarColor = Color.rgb(15, 18, 23)
-        window.navigationBarColor = Color.rgb(15, 18, 23)
-        setContentView(content)
+        page.addView(libraryContent, matchWrap())
+        scroll.addView(page)
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
         renderLibrary()
     }
 
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
     )
+    private fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+    private fun action(value: String, color: Int, foreground: Int, click: () -> Unit) =
+        TextView(this).apply {
+            text = value
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(foreground)
+            background = rounded(color, 14)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { click() }
+        }
+    private fun section(eyebrow: String, title: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(label(eyebrow, 10f, accent, true))
+        addView(label(title, 21f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, 0) })
+    }
+    private fun importTile(symbol: String, title: String, click: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(panel, 18)
+            isClickable = true
+            isFocusable = true
+            addView(label(symbol, if (symbol == "GIF") 16f else 25f, accent, true).apply {
+                gravity = Gravity.CENTER
+            })
+            addView(label(title, 12f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(7), 0, 0)
+            })
+            setOnClickListener { click() }
+        }
 
     private fun openGalleryPicker() {
         val picker = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
@@ -121,6 +202,10 @@ class MainActivity : Activity() {
 
     private fun renderLibrary() {
         val all = library.items()
+        countSummary.text = "${all.size} ELEMENTOS"
+        val selected = library.selectedItem()
+        selectedSummary.text = selected?.name ?: "Aún no has seleccionado un fondo"
+        if (selected != null) loadPreview(selected)
         val categories = listOf("Todo", "Fotos", "GIF", "Videos")
         categoryBar.removeAllViews()
         categories.forEach { category ->
@@ -164,10 +249,27 @@ class MainActivity : Activity() {
         } else visible.forEach { libraryContent.addView(createItemRow(it), matchWrap()) }
     }
 
+    private fun loadPreview(item: MediaItem) {
+        try {
+            val uri = Uri.parse(item.uri)
+            if (item.mimeType.startsWith("video/")) {
+                selectedPreview.setImageResource(android.R.drawable.ic_media_play)
+            } else if (android.os.Build.VERSION.SDK_INT >= 29) {
+                selectedPreview.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(dp(420), dp(220)), null))
+            } else {
+                contentResolver.openInputStream(uri)?.use {
+                    selectedPreview.setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))
+                }
+            }
+        } catch (_: Exception) {
+            selectedPreview.setImageResource(android.R.drawable.ic_menu_report_image)
+        }
+    }
+
     private fun createItemRow(item: MediaItem): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(16, 16, 16, 16)
-        background = GradientDrawable().apply { setColor(Color.rgb(27, 32, 40)); cornerRadius = 24f }
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        background = rounded(panel, 20)
 
         val actions = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL

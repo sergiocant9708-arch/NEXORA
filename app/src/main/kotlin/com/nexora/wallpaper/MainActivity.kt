@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             row.addView(label(category.title, 14f, Color.WHITE, true),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val count = category.items.size
-            row.addView(label("$count/\${category.minimum}–\${category.maximum}",
+            row.addView(label("$count/${category.minimum}–${category.maximum}",
                 11f, if (count >= category.minimum) accent else muted, true))
             offlinePanel.addView(row, matchWrap())
         }

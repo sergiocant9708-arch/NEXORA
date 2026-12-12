@@ -317,13 +317,14 @@ class MainActivity : Activity() {
             ).apply { rightMargin = dp(9); bottomMargin = dp(9) })
         }
 
+        val isSelected = library.selectedUri() == item.uri
         val actions = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actions.addView(action(if (selected) "Seleccionado" else "Usar fondo",
-            if (selected) Color.rgb(43, 57, 69) else accent,
-            if (selected) Color.WHITE else Color.rgb(8, 29, 28)) {
+        actions.addView(action(if (isSelected) "Seleccionado" else "Usar fondo",
+            if (isSelected) Color.rgb(43, 57, 69) else accent,
+            if (isSelected) Color.WHITE else Color.rgb(8, 29, 28)) {
             try {
                 library.select(item.uri)
                 renderLibrary()

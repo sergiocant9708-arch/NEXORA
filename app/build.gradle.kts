@@ -19,8 +19,8 @@ android {
         applicationId = "com.nexora.wallpaper"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.8.2"
+        versionCode = 15
+        versionName = "0.9.3"
     }
 
     if (hasReleaseSigning) {

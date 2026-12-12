@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "offline": true,
+  "categories": [
+    {
+      "id": "anime",
+      "title": "Anime y fantasía",
+      "minimum": 9,
+      "maximum": 18,
+      "items": []
+    },
+    {
+      "id": "homes",
+      "title": "Casas y mansiones",
+      "minimum": 9,
+      "maximum": 18,
+      "items": []
+    },
+    {
+      "id": "futuristic-cities",
+      "title": "Ciudades futuristas",
+      "minimum": 9,
+      "maximum": 18,
+      "items": []
+    },
+    {
+      "id": "nature",
+      "title": "Naturaleza",
+      "minimum": 9,
+      "maximum": 18,
+      "items": []
+    },
+    {
+      "id": "cars",
+      "title": "Autos deportivos",
+      "minimum": 9,
+      "maximum": 18,
+      "items": []
+    },
+    {
+      "id": "space",
+      "title": "Espacio y galaxias",
+      "minimum": 9,
+      "maximum": 18,
+      "items": []
+    }
+  ]
+}

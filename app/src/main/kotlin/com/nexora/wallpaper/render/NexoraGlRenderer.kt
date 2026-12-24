@@ -36,6 +36,7 @@ internal class NexoraGlRenderer(
     private val imageUri: String?,
     private val imageMimeType: String?,
     private val muteVideoAudio: Boolean,
+    private val focusX: Float,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -176,7 +177,8 @@ internal class NexoraGlRenderer(
             val isVideoLocation = GLES20.glGetUniformLocation(program, "uIsVideo")
             val cropLocation = GLES20.glGetUniformLocation(program, "uCrop")
             val videoMatrixLocation = GLES20.glGetUniformLocation(program, "uVideoMatrix")
-            check(cropLocation >= 0 && videoMatrixLocation >= 0) { "Required shader input not found" }
+            val offsetLocation = GLES20.glGetUniformLocation(program, "uOffset")
+            check(cropLocation >= 0 && videoMatrixLocation >= 0 && offsetLocation >= 0) { "Required shader input not found" }
             check(positionLocation >= 0 && uvLocation >= 0 && colorLocation >= 0 &&
                 samplerLocation >= 0 && hasTextureLocation >= 0 &&
                 videoSamplerLocation >= 0 && isVideoLocation >= 0) { "Required shader input not found" }
@@ -286,15 +288,12 @@ internal class NexoraGlRenderer(
                 if (mediaWidth > 0 && mediaHeight > 0) {
                     val mediaRatio = mediaWidth.toFloat() / mediaHeight
                     val screenRatio = width.get().toFloat() / height.get()
-                    if (isVideo) {
-                        if (mediaRatio > screenRatio) cropX = screenRatio / mediaRatio
-                        else cropY = mediaRatio / screenRatio
-                    } else {
-                        // Valores mayores que 1 dejan franjas negras y muestran la imagen entera.
-                        if (mediaRatio > screenRatio) cropY = mediaRatio / screenRatio
-                        else cropX = screenRatio / mediaRatio
-                    }
+                    if (mediaRatio > screenRatio) cropX = screenRatio / mediaRatio
+                    else cropY = mediaRatio / screenRatio
                 }
+                val margin = (1f - cropX) / 2f
+                val offsetX = if (isVideo) 0f else (focusX - 0.5f).coerceIn(-margin, margin)
+                GLES20.glUniform2f(offsetLocation, offsetX, 0f)
                 GLES20.glUniform2f(cropLocation, cropX, cropY)
                 GLES20.glUniformMatrix4fv(videoMatrixLocation, 1, false, videoMatrix, 0)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -372,8 +371,8 @@ internal class NexoraGlRenderer(
         const val DEFAULT_GIF_DURATION_MS = 1_000
         val gifPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; " +
-            "uniform vec2 uCrop; uniform mat4 uVideoMatrix; varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
-            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5; vImageCoord=c; " +
+            "uniform vec2 uCrop; uniform vec2 uOffset; uniform mat4 uVideoMatrix; varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
+            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5+uOffset; vImageCoord=c; " +
             "vVideoCoord=(uVideoMatrix*vec4(c.x,1.0-c.y,0.0,1.0)).xy; }"
         const val FRAGMENT_SHADER = "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; " +

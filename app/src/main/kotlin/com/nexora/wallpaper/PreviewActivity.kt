@@ -49,7 +49,7 @@ class PreviewActivity : Activity() {
         if (item.mimeType.startsWith("video/")) {
             root.addView(videoView(library.isVideoMuted(item.uri)), full)
         } else {
-            root.addView(imageView(Uri.parse(item.uri)), full.apply { bottomMargin = dp(100) })
+            root.addView(imageView(Uri.parse(item.uri)), full)
         }
 
         val buttons = LinearLayout(this).apply { setPadding(dp(20), dp(12), dp(20), dp(36)) }
@@ -61,6 +61,10 @@ class PreviewActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
         ))
         setContentView(root)
+        // Sin barras del sistema, para ver el fondo tal como cubrira la pantalla.
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     }
 
     private fun videoView(muted: Boolean): View = TextureView(this).apply {
@@ -113,7 +117,9 @@ class PreviewActivity : Activity() {
     }
 
     private fun imageView(uri: Uri): ImageView = ImageView(this).apply {
-        scaleType = ImageView.ScaleType.FIT_CENTER
+        scaleType = ImageView.ScaleType.MATRIX
+        val focus = library.focusX(uri.toString())
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fillScreen(this, focus) }
         try {
             if (Build.VERSION.SDK_INT >= 28) {
                 val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
@@ -127,6 +133,20 @@ class PreviewActivity : Activity() {
             }
         } catch (_: Exception) {
             Toast.makeText(this@PreviewActivity, "No se pudo abrir la imagen.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Escala la imagen hasta cubrir la vista y la desplaza hacia su protagonista. */
+    private fun fillScreen(view: ImageView, focus: Float) {
+        val image = view.drawable ?: return
+        val width = image.intrinsicWidth.toFloat()
+        val height = image.intrinsicHeight.toFloat()
+        if (width <= 0f || height <= 0f || view.width <= 0 || view.height <= 0) return
+        val scale = maxOf(view.width / width, view.height / height)
+        val left = (view.width / 2f - focus * width * scale).coerceIn(view.width - width * scale, 0f)
+        view.imageMatrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(left, (view.height - height * scale) / 2f)
         }
     }
 

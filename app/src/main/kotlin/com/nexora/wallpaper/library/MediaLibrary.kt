@@ -58,6 +58,16 @@ class MediaLibrary(context: Context) {
     }
 
     /**
+     * Punto horizontal (0 a 1) que debe quedar visible al llenar la pantalla. Las imagenes incluidas
+     * tienen uno propio para no cortar al protagonista; las del usuario se centran.
+     */
+    fun focusX(uriString: String): Float {
+        val name = Uri.parse(uriString).lastPathSegment ?: return 0.5f
+        val number = Regex("nexora-(\\d+)\\.jpg").matchEntire(name)?.groupValues?.get(1)?.toInt() ?: return 0.5f
+        return DEFAULT_FOCUS.getOrElse(number - 1) { 0.5f }
+    }
+
+    /**
      * Agrega a la biblioteca las imagenes incluidas en assets/defaults. Cada una se importa una sola
      * vez: si el usuario la quita, no vuelve a aparecer.
      */
@@ -181,6 +191,12 @@ class MediaLibrary(context: Context) {
         private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
         private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
         private const val DEFAULTS = "defaults"
+        private val DEFAULT_FOCUS = floatArrayOf(
+            0.43f, 0.62f, 0.45f, 0.43f, 0.48f, 0.51f, 0.5f, 0.5f,
+            0.45f, 0.48f, 0.45f, 0.35f, 0.5f, 0.43f, 0.5f, 0.42f,
+            0.6f, 0.5f, 0.48f, 0.52f, 0.48f, 0.58f, 0.6f, 0.5f,
+            0.55f, 0.52f, 0.55f, 0.55f, 0.62f, 0.6f, 0.55f, 0.52f
+        )
         private const val KEY_DEFAULTS_DONE = "imported_defaults"
 
         fun affectsWallpaper(key: String?): Boolean =

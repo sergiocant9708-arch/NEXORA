@@ -300,22 +300,34 @@ class MainActivity : Activity() {
         }
         val defaultsPrefix = Uri.fromFile(java.io.File(filesDir, "defaults")).toString() + "/"
         val groups = all.groupBy { categoryOf(it, defaultsPrefix) }
-        CATEGORIES.forEach { category ->
-            val items = groups[category] ?: return@forEach
-            libraryContent.addView(categoryRow(category, items), matchWrap().apply { bottomMargin = dp(20) })
+        // Lo del usuario va en su propio bloque, separado de lo que trae la app.
+        listOf("MIS ARCHIVOS" to MY_CATEGORIES, "FONDOS INCLUIDOS" to CATEGORIES).forEach { (title, categories) ->
+            if (categories.none { it in groups }) return@forEach
+            libraryContent.addView(label(title, 11f, accent, true), matchWrap().apply {
+                topMargin = dp(6); bottomMargin = dp(12)
+            })
+            categories.forEach { category ->
+                val items = groups[category] ?: return@forEach
+                libraryContent.addView(categoryRow(category, items), matchWrap().apply { bottomMargin = dp(20) })
+            }
         }
     }
 
     private fun categoryOf(item: MediaItem, defaultsPrefix: String): String {
-        if (!item.uri.startsWith(defaultsPrefix)) return MINE
-        val number = item.name.substringAfter("fondo-", "").toIntOrNull() ?: return MINE
+        val mine = when {
+            item.mimeType.startsWith("video/") -> MY_VIDEOS
+            item.mimeType == "image/gif" -> MY_GIFS
+            else -> MY_PHOTOS
+        }
+        if (!item.uri.startsWith(defaultsPrefix)) return mine
+        val number = item.name.substringAfter("fondo-", "").toIntOrNull() ?: return mine
         return when (number) {
             in 1..9 -> "Universo"
             in 10..22 -> "Carros"
             in 23..29 -> "Navidad"
             in 30..37 -> "Anime"
             in 38..46 -> "Dibujos animados"
-            else -> MINE
+            else -> mine
         }
     }
 
@@ -328,16 +340,15 @@ class MainActivity : Activity() {
         header.addView(label("${items.size}  ›", 12f, accent, true))
         addView(header, matchWrap().apply { bottomMargin = dp(8) })
 
-        val photos = items.filter { it.mimeType.startsWith("image/") && it.mimeType != "image/gif" }
-        if (category == MINE && photos.isNotEmpty()) {
-            addView(action("Borrar todas mis fotos (${photos.size})", Color.rgb(43, 37, 48),
-                Color.rgb(255, 164, 174)) { confirmRemovePhotos(photos) },
+        if (category == MY_PHOTOS) {
+            addView(action("Borrar todas mis fotos (${items.size})", Color.rgb(43, 37, 48),
+                Color.rgb(255, 164, 174)) { confirmRemovePhotos(items) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(10) })
         }
 
         val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
         items.forEach { item ->
-            row.addView(createItemCard(item, category == MINE),
+            row.addView(createItemCard(item, category in MY_CATEGORIES),
                 LinearLayout.LayoutParams(dp(136), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
         }
         val scroller = android.widget.HorizontalScrollView(this@MainActivity).apply {
@@ -525,8 +536,11 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val MINE = "Mis archivos"
-        private val CATEGORIES = listOf(MINE, "Carros", "Universo", "Dibujos animados", "Anime", "Navidad")
+        private const val MY_PHOTOS = "Mis fotos"
+        private const val MY_VIDEOS = "Mis videos"
+        private const val MY_GIFS = "Mis GIF"
+        private val MY_CATEGORIES = listOf(MY_PHOTOS, MY_VIDEOS, MY_GIFS)
+        private val CATEGORIES = listOf("Carros", "Universo", "Dibujos animados", "Anime", "Navidad")
         private const val REQUEST_GALLERY = 4101
         private const val REQUEST_GIF = 4102
         private const val REQUEST_VIDEO = 4103

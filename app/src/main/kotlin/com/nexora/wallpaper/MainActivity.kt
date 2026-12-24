@@ -327,6 +327,12 @@ class MainActivity : Activity() {
             else -> all
         }
         libraryContent.removeAllViews()
+        val photos = all.filter { it.mimeType.startsWith("image/") && it.mimeType != "image/gif" }
+        if (photos.isNotEmpty() && selectedCategory in setOf("Todo", "Fotos")) {
+            libraryContent.addView(action("Borrar todas mis fotos (${photos.size})", Color.rgb(43, 37, 48),
+                Color.rgb(255, 164, 174)) { confirmRemovePhotos(photos) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(10) })
+        }
         if (visible.isEmpty()) {
             libraryContent.addView(TextView(this).apply {
                 text = if (all.isEmpty()) "Tu biblioteca está vacía. Añade fotos, GIF o videos." else "No hay archivos en esta categoría."
@@ -336,6 +342,19 @@ class MainActivity : Activity() {
                 background = GradientDrawable().apply { setColor(Color.rgb(27, 32, 40)); cornerRadius = 24f }
             })
         } else visible.forEach { libraryContent.addView(createItemRow(it), matchWrap()) }
+    }
+
+    private fun confirmRemovePhotos(photos: List<MediaItem>) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("¿Borrar ${photos.size} fotos?")
+            .setMessage("Se quitan de NEXORA. Las originales siguen en tu galería.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Borrar") { _, _ ->
+                photos.forEach { library.remove(it.uri) }
+                thumbnails.clear()
+                renderLibrary()
+            }
+            .show()
     }
 
     private fun loadPreview(item: MediaItem) {

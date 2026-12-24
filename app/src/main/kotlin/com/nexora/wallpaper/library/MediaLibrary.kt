@@ -74,6 +74,7 @@ class MediaLibrary(context: Context) {
     @Synchronized
     fun importDefaults() {
         val names = appContext.assets.list(DEFAULTS).orEmpty()
+        removeRetiredDefaults(names.toSet())
         val done = preferences.getStringSet(KEY_DEFAULTS_DONE, emptySet()).orEmpty()
         // Si una actualizacion cambia una imagen ya copiada, se reemplaza la copia (no revive las quitadas).
         val kept = items().map { it.uri }.toSet()
@@ -106,6 +107,18 @@ class MediaLibrary(context: Context) {
         save(current + added.filterNot { item -> current.any { it.uri == item.uri } })
         if (selectedUri() == null) added.firstOrNull()?.let { select(it.uri) }
         preferences.edit().putStringSet(KEY_DEFAULTS_DONE, done + pending).apply()
+    }
+
+    /** Borra las imagenes incluidas que una actualizacion ya no trae, para poder reemplazarlas. */
+    private fun removeRetiredDefaults(names: Set<String>) {
+        val folder = File(appContext.filesDir, DEFAULTS)
+        val retired = folder.listFiles().orEmpty().filterNot { it.name in names }
+        val done = preferences.getStringSet(KEY_DEFAULTS_DONE, emptySet()).orEmpty()
+        preferences.edit().putStringSet(KEY_DEFAULTS_DONE, done.filter { it in names }.toSet()).apply()
+        retired.forEach { file ->
+            remove(Uri.fromFile(file).toString())
+            file.delete()
+        }
     }
 
     fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
@@ -191,12 +204,7 @@ class MediaLibrary(context: Context) {
         private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
         private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
         private const val DEFAULTS = "defaults"
-        private val DEFAULT_FOCUS = floatArrayOf(
-            0.43f, 0.62f, 0.45f, 0.43f, 0.48f, 0.51f, 0.5f, 0.5f,
-            0.45f, 0.48f, 0.45f, 0.35f, 0.5f, 0.43f, 0.5f, 0.42f,
-            0.6f, 0.5f, 0.48f, 0.52f, 0.48f, 0.58f, 0.6f, 0.5f,
-            0.55f, 0.52f, 0.55f, 0.55f, 0.62f, 0.6f, 0.55f, 0.52f
-        )
+        private val DEFAULT_FOCUS = floatArrayOf()
         private const val KEY_DEFAULTS_DONE = "imported_defaults"
 
         fun affectsWallpaper(key: String?): Boolean =

@@ -3,6 +3,86 @@
   "offline": true,
   "categories": [
     {
+      "id": "christmas",
+      "title": "Navidad",
+      "minimum": 9,
+      "maximum": 18,
+      "items": [
+        {
+          "id": "xmas-01",
+          "title": "Muñeco de nieve",
+          "asset": "offline-wallpapers/videos/xmas-01.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-02",
+          "title": "Familia de nieve",
+          "asset": "offline-wallpapers/videos/xmas-02.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-03",
+          "title": "Árbol con regalos",
+          "asset": "offline-wallpapers/videos/xmas-03.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-04",
+          "title": "Casa iluminada",
+          "asset": "offline-wallpapers/videos/xmas-04.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-05",
+          "title": "Bosque nevado",
+          "asset": "offline-wallpapers/videos/xmas-05.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-06",
+          "title": "Esferas navideñas",
+          "asset": "offline-wallpapers/videos/xmas-06.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-07",
+          "title": "Regalos y luces",
+          "asset": "offline-wallpapers/videos/xmas-07.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-08",
+          "title": "Trineo en la noche",
+          "asset": "offline-wallpapers/videos/xmas-08.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "xmas-09",
+          "title": "Velas de Navidad",
+          "asset": "offline-wallpapers/videos/xmas-09.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_christmas_loops.py",
+          "attribution": "NEXORA"
+        }
+      ]
+    },
+    {
       "id": "anime",
       "title": "Anime y fantasía",
       "minimum": 9,

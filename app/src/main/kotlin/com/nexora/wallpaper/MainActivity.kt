@@ -129,6 +129,12 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         renderLibrary()
+        // Solo al abrir la app, no al rotar ni al volver a ella.
+        if (savedInstanceState == null) {
+            addContentView(IntroView(this), ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

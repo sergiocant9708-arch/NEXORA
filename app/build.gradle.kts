@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = providers.environmentVariable("NEXORA_VERSION_CODE").orNull?.toInt() ?: 19
-        versionName = "0.25.0"
+        versionName = "0.26.0"
     }
 
     if (hasReleaseSigning) {

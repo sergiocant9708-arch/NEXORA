@@ -40,6 +40,32 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
         offlineCatalog = com.nexora.wallpaper.library.OfflineWallpaperCatalog(this)
+        // Solo al abrir la app, no al rotar ni al volver a ella.
+        if (savedInstanceState == null) {
+            setContentView(IntroView(this) {
+                if (isDestroyed) return@IntroView
+                setFullScreen(false)
+                buildUi()
+            })
+            setFullScreen(true)
+        } else buildUi()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setFullScreen(enabled: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val controller = window.decorView.windowInsetsController ?: return
+            val bars = android.view.WindowInsets.Type.systemBars()
+            if (enabled) controller.hide(bars) else controller.show(bars)
+        } else {
+            window.decorView.systemUiVisibility = if (enabled) {
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            } else 0
+        }
+    }
+
+    private fun buildUi() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
 
@@ -129,12 +155,6 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         renderLibrary()
-        // Solo al abrir la app, no al rotar ni al volver a ella.
-        if (savedInstanceState == null) {
-            addContentView(IntroView(this), ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -276,7 +296,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        renderLibrary()
+        if (::libraryContent.isInitialized) renderLibrary()
     }
 
     private fun useBundled(wallpaper: com.nexora.wallpaper.library.OfflineWallpaper) {
@@ -290,9 +310,14 @@ class MainActivity : Activity() {
     }
 
     private fun openGalleryPicker() {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            openMediaPicker("*/*", REQUEST_GALLERY, arrayOf("image/*", "video/*"))
+            return
+        }
         val picker = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
             type = "*/*"
             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+            putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
         }
         try {
             startActivityForResult(picker, REQUEST_GALLERY)
@@ -304,6 +329,7 @@ class MainActivity : Activity() {
     private fun openMediaPicker(type: String, request: Int, accepted: Array<String>? = null) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); this.type = type
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             if (accepted != null) putExtra(Intent.EXTRA_MIME_TYPES, accepted)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
@@ -317,19 +343,33 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode !in setOf(REQUEST_GALLERY, REQUEST_VIDEO, REQUEST_GIF) || resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
-        try {
+        // Con varios archivos llegan en clipData; con uno solo, en data.
+        val clip = data?.clipData
+        val uris = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            else listOfNotNull(data?.data)
+        var added = 0
+        var temporary = 0
+        var failed = 0
+        uris.forEach { uri ->
             // Sin esto el acceso se pierde al reiniciar. Algunos selectores no lo permiten.
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) {
-                Toast.makeText(this, "Este archivo solo estará disponible temporalmente.", Toast.LENGTH_LONG).show()
+                temporary++
             }
-            val item = library.add(uri)
-            Toast.makeText(this, "Añadido: " + item.name, Toast.LENGTH_SHORT).show()
-        } catch (failure: Exception) {
-            Toast.makeText(this, failure.message ?: "No se pudo importar el archivo.", Toast.LENGTH_LONG).show()
+            try {
+                library.add(uri)
+                added++
+            } catch (_: Exception) {
+                failed++
+            }
         }
+        val message = buildString {
+            append("Añadidos: $added")
+            if (failed > 0) append(" · No se pudieron importar: $failed")
+            if (temporary > 0) append(" · Disponibles solo temporalmente: $temporary")
+        }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         renderLibrary()
     }
 

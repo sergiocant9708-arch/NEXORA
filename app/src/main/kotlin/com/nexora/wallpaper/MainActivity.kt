@@ -24,8 +24,8 @@ import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 class MainActivity : Activity() {
     private lateinit var library: MediaLibrary
     private lateinit var libraryContent: LinearLayout
-    private lateinit var categoryBar: LinearLayout
-    private var selectedCategory = "Todo"
+    /** Posicion horizontal de cada fila, para no perderla al redibujar. */
+    private val rowScroll = HashMap<String, Int>()
     private val thumbnails = HashMap<String, android.graphics.Bitmap>()
 
     private val bg = Color.rgb(10, 13, 20)
@@ -130,9 +130,6 @@ class MainActivity : Activity() {
         header.addView(countSummary)
         page.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(27); bottomMargin = dp(10) })
-        categoryBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        page.addView(categoryBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         libraryContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(libraryContent, matchWrap())
         scroll.addView(page)
@@ -295,57 +292,61 @@ class MainActivity : Activity() {
             loadPreview(selected)
             animatePreview(selected, selectedPreview)
         } else selectedPreview.setImageDrawable(null)
-        val categories = listOf("Todo", "Fotos", "GIF", "Videos")
-        categoryBar.removeAllViews()
-        categories.forEach { category ->
-            val count = when (category) {
-                "Todo" -> all.size
-                "Fotos" -> all.count { !it.mimeType.startsWith("video/") && it.mimeType != "image/gif" }
-                "GIF" -> all.count { it.mimeType == "image/gif" }
-                else -> all.count { it.mimeType.startsWith("video/") }
-            }
-            val tab = TextView(this).apply {
-                text = "$category  $count"
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setPadding(16, 10, 16, 10)
-                setTextColor(if (selectedCategory == category) Color.rgb(12, 31, 30) else Color.rgb(158, 170, 183))
-                background = GradientDrawable().apply {
-                    setColor(if (selectedCategory == category) Color.rgb(105, 220, 202) else Color.rgb(27, 32, 40))
-                    cornerRadius = 40f
-                }
-                setOnClickListener { selectedCategory = category; renderLibrary() }
-            }
-            categoryBar.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (category != "Todo") marginStart = 6
-            })
-        }
-        val visible = when (selectedCategory) {
-            "Fotos" -> all.filter { !it.mimeType.startsWith("video/") && it.mimeType != "image/gif" }
-            "GIF" -> all.filter { it.mimeType == "image/gif" }
-            "Videos" -> all.filter { it.mimeType.startsWith("video/") }
-            else -> all
-        }
+
         libraryContent.removeAllViews()
-        // Solo las que subio el usuario; las predeterminadas se quedan.
-        val defaultsPrefix = Uri.fromFile(java.io.File(filesDir, "defaults")).toString() + "/"
-        val photos = all.filter {
-            it.mimeType.startsWith("image/") && it.mimeType != "image/gif" && !it.uri.startsWith(defaultsPrefix)
+        if (all.isEmpty()) {
+            libraryContent.addView(label("Tu biblioteca está vacía. Añade fotos, GIF o videos.", 14f, muted))
+            return
         }
-        if (photos.isNotEmpty() && selectedCategory in setOf("Todo", "Fotos")) {
-            libraryContent.addView(action("Borrar todas mis fotos (${photos.size})", Color.rgb(43, 37, 48),
+        val defaultsPrefix = Uri.fromFile(java.io.File(filesDir, "defaults")).toString() + "/"
+        val groups = all.groupBy { categoryOf(it, defaultsPrefix) }
+        CATEGORIES.forEach { category ->
+            val items = groups[category] ?: return@forEach
+            libraryContent.addView(categoryRow(category, items), matchWrap().apply { bottomMargin = dp(20) })
+        }
+    }
+
+    private fun categoryOf(item: MediaItem, defaultsPrefix: String): String {
+        if (!item.uri.startsWith(defaultsPrefix)) return MINE
+        val number = item.name.substringAfter("fondo-", "").toIntOrNull() ?: return MINE
+        return when (number) {
+            in 1..9 -> "Universo"
+            in 10..22 -> "Carros"
+            in 23..29 -> "Navidad"
+            in 30..37 -> "Anime"
+            in 38..46 -> "Dibujos animados"
+            else -> MINE
+        }
+    }
+
+    /** Titulo de la categoria y sus fondos en una fila que se desliza de lado. */
+    private fun categoryRow(category: String, items: List<MediaItem>) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val header = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(label(category, 18f, Color.WHITE, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(label("${items.size}  ›", 12f, accent, true))
+        addView(header, matchWrap().apply { bottomMargin = dp(8) })
+
+        val photos = items.filter { it.mimeType.startsWith("image/") && it.mimeType != "image/gif" }
+        if (category == MINE && photos.isNotEmpty()) {
+            addView(action("Borrar todas mis fotos (${photos.size})", Color.rgb(43, 37, 48),
                 Color.rgb(255, 164, 174)) { confirmRemovePhotos(photos) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(10) })
         }
-        if (visible.isEmpty()) {
-            libraryContent.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "Tu biblioteca está vacía. Añade fotos, GIF o videos." else "No hay archivos en esta categoría."
-                textSize = 14f
-                setTextColor(Color.LTGRAY)
-                setPadding(20, 28, 20, 28)
-                background = GradientDrawable().apply { setColor(Color.rgb(27, 32, 40)); cornerRadius = 24f }
-            })
-        } else visible.forEach { libraryContent.addView(createItemRow(it), matchWrap()) }
+
+        val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        items.forEach { item ->
+            row.addView(createItemCard(item, category == MINE),
+                LinearLayout.LayoutParams(dp(136), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
+        }
+        val scroller = android.widget.HorizontalScrollView(this@MainActivity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+            setOnScrollChangeListener { _, x, _, _, _ -> rowScroll[category] = x }
+        }
+        rowScroll[category]?.let { x -> scroller.post { scroller.scrollTo(x, 0) } }
+        addView(scroller, matchWrap())
     }
 
     private fun confirmRemovePhotos(photos: List<MediaItem>) {
@@ -386,65 +387,42 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun createItemRow(item: MediaItem): LinearLayout = LinearLayout(this).apply {
+    private fun createItemCard(item: MediaItem, removable: Boolean) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = rounded(panel, 20)
-
-        val previewFrame = android.widget.FrameLayout(this@MainActivity).apply {
-            background = rounded(Color.rgb(9, 13, 21), 14)
+        val isSelected = library.selectedUri() == item.uri
+        val frame = android.widget.FrameLayout(this@MainActivity).apply {
+            background = rounded(panel, 14)
             clipToOutline = true
         }
         val thumbnail = android.widget.ImageView(this@MainActivity).apply {
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Vista previa del archivo"
         }
-        previewFrame.addView(thumbnail, android.widget.FrameLayout.LayoutParams(
+        frame.addView(thumbnail, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        val typeLabel = TextView(this@MainActivity).apply {
-            text = when {
-                item.mimeType.startsWith("video/") -> "▶ VIDEO"
-                item.mimeType == "image/gif" -> "GIF ANIMADO"
-                else -> "FOTO"
-            }
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            background = rounded(Color.rgb(12, 18, 28), 9)
+        val tag = when {
+            isSelected -> "EN USO"
+            item.mimeType.startsWith("video/") -> "▶ VIDEO"
+            item.mimeType == "image/gif" -> "GIF"
+            else -> null
         }
-        previewFrame.addView(typeLabel, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.START
-        ).apply { leftMargin = dp(9); topMargin = dp(9) })
-        addView(previewFrame, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(230)
-        ))
-        loadLibraryThumbnail(item, thumbnail)
-        animatePreview(item, thumbnail)
-        previewFrame.setOnClickListener { openPreview(PreviewActivity.EXTRA_URI, item.uri) }
-
-        if (library.selectedUri() == item.uri) {
-            previewFrame.addView(TextView(this@MainActivity).apply {
-                text = "EN USO"
-                textSize = 10f
-                setTextColor(Color.rgb(8, 29, 28))
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = rounded(accent, 10)
+        if (tag != null) {
+            frame.addView(label(tag, 10f, if (isSelected) Color.rgb(8, 29, 28) else Color.WHITE, true).apply {
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                background = rounded(if (isSelected) accent else Color.rgb(12, 18, 28), 9)
             }, android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.END
-            ).apply { rightMargin = dp(9); bottomMargin = dp(9) })
+                Gravity.TOP or Gravity.START
+            ).apply { leftMargin = dp(8); topMargin = dp(8) })
         }
+        // Proporcion 9:16, la de las imagenes: se ven completas.
+        addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(242)))
+        loadLibraryThumbnail(item, thumbnail)
+        animatePreview(item, thumbnail)
+        frame.setOnClickListener { openPreview(PreviewActivity.EXTRA_URI, item.uri) }
 
-        val isSelected = library.selectedUri() == item.uri
-        val actions = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.addView(action(if (isSelected) "Seleccionado" else "Usar fondo",
+        addView(action(if (isSelected) "Seleccionado" else "Usar fondo",
             if (isSelected) Color.rgb(43, 57, 69) else accent,
             if (isSelected) Color.WHITE else Color.rgb(8, 29, 28)) {
             try {
@@ -453,16 +431,17 @@ class MainActivity : Activity() {
             } catch (failure: Exception) {
                 Toast.makeText(this@MainActivity, failure.message ?: "No se pudo seleccionar", Toast.LENGTH_LONG).show()
             }
-        }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        actions.addView(action("Quitar", Color.rgb(43, 37, 48), Color.rgb(255, 164, 174)) {
-            library.remove(item.uri)
-            renderLibrary()
-        }, LinearLayout.LayoutParams(dp(82), dp(40)).apply { marginStart = dp(8) })
-        addView(actions, matchWrap())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(6) })
 
+        if (removable) {
+            addView(action("Quitar", Color.rgb(43, 37, 48), Color.rgb(255, 164, 174)) {
+                library.remove(item.uri)
+                renderLibrary()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)).apply { topMargin = dp(6) })
+        }
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {
-                text = "Silenciar audio"
+                text = "Silenciar"
                 textSize = 12f
                 setTextColor(muted)
                 isChecked = library.isVideoMuted(item.uri)
@@ -546,6 +525,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val MINE = "Mis archivos"
+        private val CATEGORIES = listOf(MINE, "Carros", "Universo", "Dibujos animados", "Anime", "Navidad")
         private const val REQUEST_GALLERY = 4101
         private const val REQUEST_GIF = 4102
         private const val REQUEST_VIDEO = 4103

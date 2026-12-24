@@ -1,5 +1,7 @@
 package com.nexora.wallpaper.library
 
+import com.nexora.wallpaper.render.EffectLayer
+import com.nexora.wallpaper.render.Effects
 import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
@@ -65,6 +67,14 @@ class MediaLibrary(context: Context) {
         val name = Uri.parse(uriString).lastPathSegment ?: return 0.5f
         val number = Regex("nexora-(\\d+)\\.jpg").matchEntire(name)?.groupValues?.get(1)?.toInt() ?: return 0.5f
         return DEFAULT_FOCUS.getOrElse(number - 1) { 0.5f }
+    }
+
+    /** Movimiento de un fondo incluido; los archivos del usuario no llevan ninguno. */
+    fun effects(uriString: String): List<EffectLayer> {
+        val folder = Uri.fromFile(File(appContext.filesDir, DEFAULTS)).toString() + "/"
+        if (!uriString.startsWith(folder)) return emptyList()
+        val number = uriString.substringAfterLast("fondo-", "").substringBefore('.').toIntOrNull()
+        return number?.let(Effects::forDefault).orEmpty()
     }
 
     /**

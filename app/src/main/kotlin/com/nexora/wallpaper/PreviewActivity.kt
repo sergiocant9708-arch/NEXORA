@@ -16,6 +16,8 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -24,11 +26,15 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.nexora.core.EngineConfig
 import com.nexora.wallpaper.library.MediaLibrary
+import com.nexora.wallpaper.render.EffectLayer
+import com.nexora.wallpaper.render.NexoraGlRenderer
 import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 
 /** Muestra un fondo a pantalla completa antes de aplicarlo. */
 class PreviewActivity : Activity() {
+    private var renderer: NexoraGlRenderer? = null
     private lateinit var library: MediaLibrary
     private var itemUri: String? = null
     private var player: MediaPlayer? = null
@@ -49,7 +55,10 @@ class PreviewActivity : Activity() {
         if (item.mimeType.startsWith("video/")) {
             root.addView(videoView(library.isVideoMuted(item.uri)), full)
         } else {
-            root.addView(imageView(Uri.parse(item.uri)), full)
+            val effects = library.effects(item.uri)
+            val view = if (effects.isEmpty()) imageView(Uri.parse(item.uri))
+                else animatedView(item.uri, item.mimeType, effects)
+            root.addView(view, full)
         }
 
         val buttons = LinearLayout(this).apply { setPadding(dp(20), dp(12), dp(20), dp(36)) }
@@ -65,6 +74,40 @@ class PreviewActivity : Activity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    }
+
+    /** El mismo motor del fondo de pantalla, para ver el movimiento antes de aplicarlo. */
+    private fun animatedView(uri: String, mimeType: String, effects: List<EffectLayer>): View = SurfaceView(this).apply {
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                renderer?.let { it.setSize(width, height); return }
+                renderer = NexoraGlRenderer(
+                    surface = holder.surface,
+                    targetFps = EngineConfig().targetFramesPerSecond,
+                    initialWidth = width,
+                    initialHeight = height,
+                    contentResolver = this@PreviewActivity.contentResolver,
+                    imageUri = uri,
+                    imageMimeType = mimeType,
+                    muteVideoAudio = true,
+                    focusX = library.focusX(uri),
+                    effects = effects,
+                    onUnexpectedStop = {}
+                ).apply { setVisible(true); start() }
+            }
+
+            // El hilo debe terminar antes de que Android destruya la superficie.
+            override fun surfaceDestroyed(holder: SurfaceHolder) = stopRenderer()
+        })
+    }
+
+    private fun stopRenderer() {
+        val current = renderer ?: return
+        renderer = null
+        current.requestStop()
+        try { current.join() } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
     }
 
     private fun videoView(muted: Boolean): View = TextureView(this).apply {

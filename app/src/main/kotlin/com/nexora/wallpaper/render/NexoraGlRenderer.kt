@@ -37,6 +37,7 @@ internal class NexoraGlRenderer(
     private val imageMimeType: String?,
     private val muteVideoAudio: Boolean,
     private val focusX: Float,
+    private val effects: List<EffectLayer>,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -224,6 +225,15 @@ internal class NexoraGlRenderer(
             bitmap?.recycle()
             bitmap = null
 
+            // Si los efectos fallan en algun equipo, el fondo se sigue mostrando sin ellos.
+            val effectRenderer = if (effects.isEmpty()) null else try {
+                EffectRenderer(effects)
+            } catch (failure: RuntimeException) {
+                Log.w(TAG, "Effects unavailable", failure)
+                null
+            }
+            val effectStartNs = System.nanoTime()
+
             val vertices = floatArrayOf(
                 -1f, -1f, 0f, 1f,  1f, -1f, 1f, 1f,
                 -1f, 1f, 0f, 0f,   1f, 1f, 1f, 0f
@@ -303,6 +313,10 @@ internal class NexoraGlRenderer(
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glDisableVertexAttribArray(positionLocation)
                 GLES20.glDisableVertexAttribArray(uvLocation)
+
+                effectRenderer?.draw(
+                    ((frameStartNs - effectStartNs) / 1_000_000_000.0 % 3600.0).toFloat(), width.get(), height.get()
+                )
 
                 if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                     val error = EGL14.eglGetError()

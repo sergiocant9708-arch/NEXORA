@@ -108,6 +108,7 @@ class NexoraWallpaperService : WallpaperService() {
                 imageUri = selectedUri,
                 imageMimeType = selectedMimeType,
                 muteVideoAudio = muteSelectedVideo,
+                effects = selectedUri?.let(mediaLibrary::effects).orEmpty(),
                 focusX = selectedUri?.let(mediaLibrary::focusX) ?: 0.5f,
                 initialWidth = surfaceWidth,
                 initialHeight = surfaceHeight,

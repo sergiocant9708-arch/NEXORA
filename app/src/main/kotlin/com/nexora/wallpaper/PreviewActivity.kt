@@ -27,14 +27,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.nexora.wallpaper.library.MediaLibrary
-import com.nexora.wallpaper.library.OfflineWallpaper
-import com.nexora.wallpaper.library.OfflineWallpaperCatalog
 import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 
 /** Muestra un fondo a pantalla completa antes de aplicarlo. */
 class PreviewActivity : Activity() {
     private lateinit var library: MediaLibrary
-    private var bundled: OfflineWallpaper? = null
     private var itemUri: String? = null
     private var player: MediaPlayer? = null
     private var videoSurface: Surface? = null
@@ -42,20 +39,18 @@ class PreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
-        val bundledId = intent.getStringExtra(EXTRA_BUNDLED_ID)
-        bundled = OfflineWallpaperCatalog(this).categories().flatMap { it.items }.firstOrNull { it.id == bundledId }
         itemUri = intent.getStringExtra(EXTRA_URI)
         val item = library.items().firstOrNull { it.uri == itemUri }
-        if (bundled == null && item == null) {
+        if (item == null) {
             finish()
             return
         }
 
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        if (bundled != null || item?.mimeType?.startsWith("video/") == true) {
-            root.addView(videoView(item?.uri?.let(library::isVideoMuted) == true), full)
-        } else if (item != null) {
+        if (item.mimeType.startsWith("video/")) {
+            root.addView(videoView(library.isVideoMuted(item.uri)), full)
+        } else {
             root.addView(imageView(Uri.parse(item.uri), item.mimeType), full)
         }
 
@@ -78,12 +73,7 @@ class PreviewActivity : Activity() {
                     val surface = Surface(texture)
                     videoSurface = surface
                     player = MediaPlayer().apply {
-                        val asset = bundled?.assetPath
-                        if (asset != null) {
-                            assets.openFd(asset).use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
-                        } else {
-                            setDataSource(this@PreviewActivity, Uri.parse(itemUri))
-                        }
+                        setDataSource(this@PreviewActivity, Uri.parse(itemUri))
                         setSurface(surface)
                         isLooping = true
                         if (muted) setVolume(0f, 0f)
@@ -154,7 +144,7 @@ class PreviewActivity : Activity() {
 
     private fun applyWallpaper() {
         try {
-            val uri = bundled?.let { library.addBundled(it).uri } ?: itemUri ?: return
+            val uri = itemUri ?: return
             library.select(uri)
             // Si NEXORA ya es el fondo activo, el servicio se recarga solo.
             if (WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName) {
@@ -208,7 +198,6 @@ class PreviewActivity : Activity() {
     }
 
     companion object {
-        const val EXTRA_BUNDLED_ID = "bundled_id"
         const val EXTRA_URI = "uri"
     }
 }

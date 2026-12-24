@@ -44,29 +44,17 @@ class MediaLibrary(context: Context) {
         return item
     }
 
-    /** Copia un video incluido en la app a almacenamiento privado y lo agrega a la biblioteca. */
+    /** Borra las copias de los fondos que antes venian con la app. No toca los archivos del usuario. */
     @Synchronized
-    fun addBundled(wallpaper: OfflineWallpaper): MediaItem {
-        val folder = File(appContext.filesDir, "offline").apply { mkdirs() }
-        val target = File(folder, "${wallpaper.id}.mp4")
-        val size = appContext.assets.openFd(wallpaper.assetPath).use { it.length }
-        if (target.length() != size) {
-            val partial = File(folder, "${wallpaper.id}.tmp")
-            appContext.assets.open(wallpaper.assetPath).use { input ->
-                partial.outputStream().use { input.copyTo(it) }
-            }
-            check(partial.renameTo(target)) { "No se pudo guardar el video." }
-        }
-        val item = MediaItem(Uri.fromFile(target).toString(), wallpaper.title, "video/mp4")
+    fun removeBundled() {
+        val folder = File(appContext.filesDir, "offline")
+        if (!folder.exists()) return
+        val prefix = Uri.fromFile(folder).toString().trimEnd('/') + "/"
         val current = items()
-        if (current.none { it.uri == item.uri }) save(current + item)
-        return item
-    }
-
-    fun bundledId(item: MediaItem): String? {
-        val path = Uri.parse(item.uri).takeIf { it.scheme == "file" }?.path ?: return null
-        val file = File(path)
-        return file.nameWithoutExtension.takeIf { file.parentFile == File(appContext.filesDir, "offline") }
+        val kept = current.filterNot { it.uri.startsWith(prefix) }
+        if (kept.size != current.size) save(kept)
+        if (selectedUri()?.startsWith(prefix) == true) clearSelected()
+        folder.deleteRecursively()
     }
 
     fun hasMotion(uriString: String): Boolean =

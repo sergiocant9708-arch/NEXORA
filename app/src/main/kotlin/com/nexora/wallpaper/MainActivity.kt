@@ -23,11 +23,9 @@ import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 
 class MainActivity : Activity() {
     private lateinit var library: MediaLibrary
-    private lateinit var offlineCatalog: com.nexora.wallpaper.library.OfflineWallpaperCatalog
     private lateinit var libraryContent: LinearLayout
     private lateinit var categoryBar: LinearLayout
     private var selectedCategory = "Todo"
-    private var openCategory = "christmas"
 
     private val bg = Color.rgb(10, 13, 20)
     private val panel = Color.rgb(23, 29, 42)
@@ -39,7 +37,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
-        offlineCatalog = com.nexora.wallpaper.library.OfflineWallpaperCatalog(this)
+        library.removeBundled()
         // Solo al abrir la app, no al rotar ni al volver a ella.
         if (savedInstanceState == null) {
             setContentView(IntroView(this) {
@@ -123,22 +121,6 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(100), 1f).apply { marginStart = dp(5) })
         page.addView(imports, matchWrap())
 
-        page.addView(section("INCLUIDOS EN NEXORA", "Fondos sin Internet"), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(25); bottomMargin = dp(12) })
-        val offlinePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(panel, 20)
-        }
-        val bundledList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        offlinePanel.addView(bundledList, matchWrap())
-        renderBundled(bundledList)
-        offlinePanel.addView(label("Videos creados para NEXORA · Licencia Apache 2.0", 11f, muted).apply {
-            setPadding(0, dp(10), 0, 0)
-        }, matchWrap())
-        page.addView(offlinePanel, matchWrap())
-
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(label("Mi biblioteca", 22f, Color.WHITE, true),
             LinearLayout.LayoutParams(0, dp(38), 1f))
@@ -206,17 +188,6 @@ class MainActivity : Activity() {
             setOnClickListener { click() }
         }
 
-    /** Muestra el WebP animado (Android 9+) o la imagen fija en versiones anteriores. */
-    private fun showBundledPreview(target: android.widget.ImageView, base: String) {
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            showAnimated(target, android.graphics.ImageDecoder.createSource(assets, "$base.webp"))
-        } else {
-            assets.open("$base.jpg").use {
-                target.setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))
-            }
-        }
-    }
-
     @android.annotation.TargetApi(28)
     private fun showAnimated(target: android.widget.ImageView, source: android.graphics.ImageDecoder.Source) {
         val drawable = android.graphics.ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
@@ -227,15 +198,12 @@ class MainActivity : Activity() {
         (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start()
     }
 
-    /** Vistas previas con movimiento para fotos, GIF y fondos incluidos. */
+    /** Vistas previas con movimiento para fotos y GIF. */
     private fun animatePreview(item: MediaItem, target: android.widget.ImageView) {
         target.animate().cancel()
         target.clearAnimation()
         try {
-            val bundled = library.bundledId(item)
-            if (bundled != null) {
-                showBundledPreview(target, "offline-wallpapers/videos/$bundled")
-            } else if (item.mimeType == "image/gif" && android.os.Build.VERSION.SDK_INT >= 28) {
+            if (item.mimeType == "image/gif" && android.os.Build.VERSION.SDK_INT >= 28) {
                 showAnimated(target, android.graphics.ImageDecoder.createSource(contentResolver, Uri.parse(item.uri)))
             } else if (item.mimeType.startsWith("image/") && library.hasMotion(item.uri)) {
                 target.startAnimation(android.view.animation.ScaleAnimation(
@@ -253,43 +221,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun renderBundled(container: LinearLayout) {
-        container.removeAllViews()
-        val categories = offlineCatalog.categories().filter { it.items.isNotEmpty() }
-        val current = categories.firstOrNull { it.id == openCategory } ?: categories.firstOrNull() ?: return
-        val tabs = LinearLayout(this)
-        categories.forEach { category ->
-            val active = category.id == current.id
-            tabs.addView(action(category.title, if (active) accent else Color.rgb(36, 44, 62),
-                if (active) Color.rgb(8, 29, 28) else Color.WHITE) {
-                openCategory = category.id
-                renderBundled(container)
-            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(6) })
-        }
-        container.addView(tabs, matchWrap())
-        container.addView(label("Toca una imagen para verla a pantalla completa", 11f, muted).apply {
-            setPadding(0, dp(8), 0, 0)
-        }, matchWrap())
-        current.items.forEach { wallpaper ->
-            val row = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, 0)
-                setOnClickListener { openPreview(PreviewActivity.EXTRA_BUNDLED_ID, wallpaper.id) }
-            }
-            val preview = android.widget.ImageView(this).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                contentDescription = "Vista previa de " + wallpaper.title
-                showBundledPreview(this, wallpaper.assetPath.removeSuffix(".mp4"))
-            }
-            row.addView(preview, LinearLayout.LayoutParams(dp(72), dp(128)).apply { marginEnd = dp(12) })
-            row.addView(label(wallpaper.title, 14f, Color.WHITE),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(action("Usar", accent, Color.rgb(8, 29, 28)) { useBundled(wallpaper) },
-                LinearLayout.LayoutParams(dp(82), dp(36)))
-            container.addView(row, matchWrap())
-        }
-    }
-
     private fun openPreview(extra: String, value: String) {
         startActivity(Intent(this, PreviewActivity::class.java).putExtra(extra, value))
     }
@@ -297,16 +228,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::libraryContent.isInitialized) renderLibrary()
-    }
-
-    private fun useBundled(wallpaper: com.nexora.wallpaper.library.OfflineWallpaper) {
-        try {
-            library.select(library.addBundled(wallpaper).uri)
-            Toast.makeText(this, "Fondo seleccionado: " + wallpaper.title, Toast.LENGTH_SHORT).show()
-        } catch (failure: Exception) {
-            Toast.makeText(this, failure.message ?: "No se pudo usar el fondo.", Toast.LENGTH_LONG).show()
-        }
-        renderLibrary()
     }
 
     private fun openGalleryPicker() {

@@ -2,6 +2,8 @@ package com.nexora.wallpaper.library
 
 import com.nexora.wallpaper.render.EffectLayer
 import com.nexora.wallpaper.render.Effects
+import com.nexora.wallpaper.render.Motion
+import com.nexora.wallpaper.render.MotionSpec
 import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
@@ -70,11 +72,25 @@ class MediaLibrary(context: Context) {
     }
 
     /** Movimiento de un fondo incluido; los archivos del usuario no llevan ninguno. */
-    fun effects(uriString: String): List<EffectLayer> {
+    fun effects(uriString: String): List<EffectLayer> =
+        defaultNumber(uriString)?.let(Effects::forDefault).orEmpty()
+
+    /** Que partes de la imagen se mueven; solo para los fondos incluidos. */
+    fun motion(uriString: String): MotionSpec? {
+        val number = defaultNumber(uriString) ?: return null
+        return try {
+            appContext.assets.open(MOTION).bufferedReader().useLines { lines ->
+                lines.firstOrNull { it.startsWith("$number|") }?.let(Motion::parse)?.second
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun defaultNumber(uriString: String): Int? {
         val folder = Uri.fromFile(File(appContext.filesDir, DEFAULTS)).toString() + "/"
-        if (!uriString.startsWith(folder)) return emptyList()
-        val number = uriString.substringAfterLast("fondo-", "").substringBefore('.').toIntOrNull()
-        return number?.let(Effects::forDefault).orEmpty()
+        if (!uriString.startsWith(folder)) return null
+        return uriString.substringAfterLast("fondo-", "").substringBefore('.').toIntOrNull()
     }
 
     /**
@@ -214,6 +230,7 @@ class MediaLibrary(context: Context) {
         private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
         private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
         private const val DEFAULTS = "defaults"
+        private const val MOTION = "motion.txt"
         private val DEFAULT_FOCUS = floatArrayOf()
         private const val KEY_DEFAULTS_DONE = "imported_defaults"
 

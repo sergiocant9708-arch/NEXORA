@@ -94,6 +94,7 @@ class PreviewActivity : Activity() {
                     muteVideoAudio = true,
                     focusX = library.focusX(uri),
                     effects = effects,
+                    motion = library.motion(uri),
                     onUnexpectedStop = {}
                 ).apply { setVisible(true); start() }
             }

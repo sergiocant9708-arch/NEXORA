@@ -38,6 +38,7 @@ internal class NexoraGlRenderer(
     private val muteVideoAudio: Boolean,
     private val focusX: Float,
     private val effects: List<EffectLayer>,
+    private val motion: MotionSpec?,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -232,6 +233,12 @@ internal class NexoraGlRenderer(
                 Log.w(TAG, "Effects unavailable", failure)
                 null
             }
+            val motionRenderer = if (motion == null || textureId == 0 || gifMovie != null) null else try {
+                MotionRenderer(motion)
+            } catch (failure: RuntimeException) {
+                Log.w(TAG, "Motion unavailable", failure)
+                null
+            }
             val effectStartNs = System.nanoTime()
 
             val vertices = floatArrayOf(
@@ -306,7 +313,7 @@ internal class NexoraGlRenderer(
                 GLES20.glUniform2f(offsetLocation, offsetX, 0f)
                 GLES20.glUniform2f(cropLocation, cropX, cropY)
                 GLES20.glUniformMatrix4fv(videoMatrixLocation, 1, false, videoMatrix, 0)
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                if (motionRenderer == null) GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
                 GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
@@ -314,9 +321,10 @@ internal class NexoraGlRenderer(
                 GLES20.glDisableVertexAttribArray(positionLocation)
                 GLES20.glDisableVertexAttribArray(uvLocation)
 
-                effectRenderer?.draw(
-                    ((frameStartNs - effectStartNs) / 1_000_000_000.0 % 3600.0).toFloat(), width.get(), height.get()
-                )
+                val seconds = ((frameStartNs - effectStartNs) / 1_000_000_000.0 % 3600.0).toFloat()
+                // La imagen en movimiento reemplaza al cuadro fijo y cubre toda la pantalla.
+                motionRenderer?.draw(textureId, cropX, cropY, offsetX, seconds)
+                effectRenderer?.draw(seconds, width.get(), height.get())
 
                 if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                     val error = EGL14.eglGetError()

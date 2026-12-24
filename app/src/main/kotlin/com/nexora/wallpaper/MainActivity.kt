@@ -327,7 +327,11 @@ class MainActivity : Activity() {
             else -> all
         }
         libraryContent.removeAllViews()
-        val photos = all.filter { it.mimeType.startsWith("image/") && it.mimeType != "image/gif" }
+        // Solo las que subio el usuario; las predeterminadas se quedan.
+        val defaultsPrefix = Uri.fromFile(java.io.File(filesDir, "defaults")).toString() + "/"
+        val photos = all.filter {
+            it.mimeType.startsWith("image/") && it.mimeType != "image/gif" && !it.uri.startsWith(defaultsPrefix)
+        }
         if (photos.isNotEmpty() && selectedCategory in setOf("Todo", "Fotos")) {
             libraryContent.addView(action("Borrar todas mis fotos (${photos.size})", Color.rgb(43, 37, 48),
                 Color.rgb(255, 164, 174)) { confirmRemovePhotos(photos) },
@@ -474,11 +478,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fileThumbnail(uri: Uri): android.graphics.Bitmap? {
-        thumbnails[uri.toString()]?.let { return it }
+    /**
+     * La vista principal usa la resolucion completa. Las tarjetas de la lista son pequenas y son muchas,
+     * asi que se decodifican a la mitad para no agotar la memoria; el archivo no se modifica.
+     */
+    private fun fileThumbnail(uri: Uri, sample: Int = 1): android.graphics.Bitmap? {
+        val key = "$sample:$uri"
+        thumbnails[key]?.let { return it }
         val path = uri.path ?: return null
-        // Resolucion completa: se ven con la misma calidad del archivo.
-        return android.graphics.BitmapFactory.decodeFile(path)?.also { thumbnails[uri.toString()] = it }
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        return android.graphics.BitmapFactory.decodeFile(path, options)?.also { thumbnails[key] = it }
     }
 
     private fun loadLibraryThumbnail(item: MediaItem, target: android.widget.ImageView) {
@@ -511,7 +520,7 @@ class MainActivity : Activity() {
                     }
                 }
             } else if (uri.scheme == "file") {
-                target.setImageBitmap(fileThumbnail(uri))
+                target.setImageBitmap(fileThumbnail(uri, 2))
             } else {
                 contentResolver.openInputStream(uri)?.use {
                     target.setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))

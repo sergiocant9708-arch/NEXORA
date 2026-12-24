@@ -65,6 +65,16 @@ class MediaLibrary(context: Context) {
     fun importDefaults() {
         val names = appContext.assets.list(DEFAULTS).orEmpty()
         val done = preferences.getStringSet(KEY_DEFAULTS_DONE, emptySet()).orEmpty()
+        // Si una actualizacion cambia una imagen ya copiada, se reemplaza la copia (no revive las quitadas).
+        val kept = items().map { it.uri }.toSet()
+        names.filter { it in done }.forEach { name ->
+            val copy = File(File(appContext.filesDir, DEFAULTS), name)
+            if (Uri.fromFile(copy).toString() !in kept) return@forEach
+            val size = appContext.assets.openFd("$DEFAULTS/$name").use { it.length }
+            if (copy.length() != size) {
+                appContext.assets.open("$DEFAULTS/$name").use { input -> copy.outputStream().use { input.copyTo(it) } }
+            }
+        }
         val pending = names.filterNot { it in done }.sorted()
         if (pending.isEmpty()) return
         val folder = File(appContext.filesDir, DEFAULTS).apply { mkdirs() }

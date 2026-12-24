@@ -59,7 +59,6 @@ internal class NexoraGlRenderer(
         var fragmentShader = 0
         var textureId = 0
         var videoTextureId = 0
-        var backdropTextureId = 0
         var videoSurfaceTexture: SurfaceTexture? = null
         var videoSurface: Surface? = null
         var mediaPlayer: MediaPlayer? = null
@@ -208,23 +207,6 @@ internal class NexoraGlRenderer(
             val imageWidth = initialFrame?.width ?: 0
             val imageHeight = initialFrame?.height ?: 0
             val videoMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
-            val fillLocation = GLES20.glGetUniformLocation(program, "uFill")
-            val backdropLocation = GLES20.glGetUniformLocation(program, "uBackdrop")
-            check(fillLocation >= 0 && backdropLocation >= 0) { "Required shader input not found" }
-            if (initialFrame != null) {
-                val backdrop = blurredBackdrop(initialFrame)
-                val ids = IntArray(1)
-                GLES20.glGenTextures(1, ids, 0)
-                backdropTextureId = ids[0]
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, backdropTextureId)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, backdrop, 0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-                backdrop.recycle()
-            }
             if (initialFrame != null) {
                 val ids = IntArray(1)
                 GLES20.glGenTextures(1, ids, 0)
@@ -314,12 +296,6 @@ internal class NexoraGlRenderer(
                     }
                 }
                 GLES20.glUniform2f(cropLocation, cropX, cropY)
-                // El relleno borroso cubre toda la pantalla recortandose al centro.
-                GLES20.glUniform2f(fillLocation, minOf(1f, 1f / cropY), minOf(1f, 1f / cropX))
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, backdropTextureId)
-                GLES20.glUniform1i(backdropLocation, 2)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glUniformMatrix4fv(videoMatrixLocation, 1, false, videoMatrix, 0)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
@@ -354,7 +330,6 @@ internal class NexoraGlRenderer(
                         EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
                         if (textureId != 0) GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
                         if (videoTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(videoTextureId), 0)
-                        if (backdropTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(backdropTextureId), 0)
                         if (program != 0) GLES20.glDeleteProgram(program)
                         if (vertexShader != 0) GLES20.glDeleteShader(vertexShader)
                         if (fragmentShader != 0) GLES20.glDeleteShader(fragmentShader)
@@ -397,15 +372,15 @@ internal class NexoraGlRenderer(
         const val DEFAULT_GIF_DURATION_MS = 1_000
         val gifPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; " +
-            "uniform vec2 uCrop; uniform mat4 uVideoMatrix; uniform vec2 uFill; varying vec2 vImageCoord; varying vec2 vVideoCoord; varying vec2 vFillCoord; " +
-            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5; vImageCoord=c; vFillCoord=(aTexCoord-0.5)*uFill+0.5; " +
+            "uniform vec2 uCrop; uniform mat4 uVideoMatrix; varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
+            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5; vImageCoord=c; " +
             "vVideoCoord=(uVideoMatrix*vec4(c.x,1.0-c.y,0.0,1.0)).xy; }"
         const val FRAGMENT_SHADER = "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; " +
             "uniform samplerExternalOES uVideoTexture; uniform float uHasTexture; uniform float uIsVideo; " +
-            "uniform sampler2D uBackdrop; varying vec2 vImageCoord; varying vec2 vVideoCoord; varying vec2 vFillCoord; " +
+            "varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
             "void main(){ vec2 inside=step(vec2(0.0),vImageCoord)*step(vImageCoord,vec2(1.0)); " +
-            "vec4 imageColor=mix(texture2D(uBackdrop,vFillCoord),texture2D(uTexture,vImageCoord),inside.x*inside.y); " +
+            "vec4 imageColor=mix(vec4(0.0,0.0,0.0,1.0),texture2D(uTexture,vImageCoord),inside.x*inside.y); " +
             "vec4 videoColor=texture2D(uVideoTexture,vVideoCoord); " +
             "vec4 mediaColor=mix(imageColor,videoColor,uIsVideo); gl_FragColor=mix(uColor,mediaColor,uHasTexture); }"
     }

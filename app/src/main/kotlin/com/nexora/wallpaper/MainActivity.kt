@@ -458,12 +458,8 @@ class MainActivity : Activity() {
     private fun fileThumbnail(uri: Uri): android.graphics.Bitmap? {
         thumbnails[uri.toString()]?.let { return it }
         val path = uri.path ?: return null
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeFile(path, bounds)
-        val options = android.graphics.BitmapFactory.Options()
-        options.inSampleSize = 1
-        while (bounds.outWidth / (options.inSampleSize * 2) >= 480) options.inSampleSize *= 2
-        return android.graphics.BitmapFactory.decodeFile(path, options)?.also { thumbnails[uri.toString()] = it }
+        // Resolucion completa: se ven con la misma calidad del archivo.
+        return android.graphics.BitmapFactory.decodeFile(path)?.also { thumbnails[uri.toString()] = it }
     }
 
     private fun loadLibraryThumbnail(item: MediaItem, target: android.widget.ImageView) {

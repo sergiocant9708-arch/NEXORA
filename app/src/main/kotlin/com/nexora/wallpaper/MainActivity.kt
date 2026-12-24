@@ -97,22 +97,31 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = rounded(panel, 20)
         }
-        offlineCatalog.categories().forEach { category ->
-            val row = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(7), 0, dp(7))
+        offlineCatalog.categories().filter { it.items.isNotEmpty() }.forEach { category ->
+            offlinePanel.addView(label(category.title, 14f, accent, true), matchWrap())
+            category.items.forEach { wallpaper ->
+                val row = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(8), 0, 0)
+                }
+                val preview = android.widget.ImageView(this).apply {
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Vista previa de " + wallpaper.title
+                    assets.open(wallpaper.assetPath.removeSuffix(".mp4") + ".jpg").use {
+                        setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))
+                    }
+                }
+                row.addView(preview, LinearLayout.LayoutParams(dp(45), dp(80)).apply { marginEnd = dp(10) })
+                row.addView(label(wallpaper.title, 14f, Color.WHITE),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(action("Usar", accent, Color.rgb(8, 29, 28)) { useBundled(wallpaper) },
+                    LinearLayout.LayoutParams(dp(82), dp(36)))
+                offlinePanel.addView(row, matchWrap())
             }
-            row.addView(label(category.title, 14f, Color.WHITE, true),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val count = category.items.size
-            row.addView(label("$count/${category.minimum}–${category.maximum}",
-                11f, if (count >= category.minimum) accent else muted, true))
-            offlinePanel.addView(row, matchWrap())
         }
-        offlinePanel.addView(label(
-            "Catálogo preparado. Los videos aparecerán aquí cuando se incorporen archivos con licencia verificada.",
-            11f, muted
-        ).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        offlinePanel.addView(label("Videos creados para NEXORA · Licencia Apache 2.0", 11f, muted).apply {
+            setPadding(0, dp(10), 0, 0)
+        }, matchWrap())
         page.addView(offlinePanel, matchWrap())
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -182,6 +191,16 @@ class MainActivity : Activity() {
             setOnClickListener { click() }
         }
 
+    private fun useBundled(wallpaper: com.nexora.wallpaper.library.OfflineWallpaper) {
+        try {
+            library.select(library.addBundled(wallpaper).uri)
+            Toast.makeText(this, "Fondo seleccionado: " + wallpaper.title, Toast.LENGTH_SHORT).show()
+        } catch (failure: Exception) {
+            Toast.makeText(this, failure.message ?: "No se pudo usar el fondo.", Toast.LENGTH_LONG).show()
+        }
+        renderLibrary()
+    }
+
     private fun openGalleryPicker() {
         val picker = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
             type = "*/*"
@@ -212,8 +231,11 @@ class MainActivity : Activity() {
         if (requestCode !in setOf(REQUEST_GALLERY, REQUEST_VIDEO, REQUEST_GIF) || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
-            if (requestCode != REQUEST_GALLERY && data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+            // Sin esto el acceso se pierde al reiniciar. Algunos selectores no lo permiten.
+            try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+                Toast.makeText(this, "Este archivo solo estará disponible temporalmente.", Toast.LENGTH_LONG).show()
             }
             val item = library.add(uri)
             Toast.makeText(this, "Añadido: " + item.name, Toast.LENGTH_SHORT).show()
@@ -387,7 +409,7 @@ class MainActivity : Activity() {
     private fun loadLibraryThumbnail(item: MediaItem, target: android.widget.ImageView) {
         try {
             val uri = Uri.parse(item.uri)
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
+            if (android.os.Build.VERSION.SDK_INT >= 29 && uri.scheme == "content") {
                 target.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(dp(480), dp(300)), null))
             } else if (item.mimeType.startsWith("video/")) {
                 val retriever = android.media.MediaMetadataRetriever()

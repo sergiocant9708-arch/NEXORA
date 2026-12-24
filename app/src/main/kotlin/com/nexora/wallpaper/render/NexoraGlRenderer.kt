@@ -17,6 +17,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLES11Ext
 import android.opengl.GLUtils
+import android.opengl.Matrix
 import android.net.Uri
 import android.util.Log
 import android.view.Surface
@@ -163,6 +164,9 @@ internal class NexoraGlRenderer(
             val hasTextureLocation = GLES20.glGetUniformLocation(program, "uHasTexture")
             val videoSamplerLocation = GLES20.glGetUniformLocation(program, "uVideoTexture")
             val isVideoLocation = GLES20.glGetUniformLocation(program, "uIsVideo")
+            val cropLocation = GLES20.glGetUniformLocation(program, "uCrop")
+            val videoMatrixLocation = GLES20.glGetUniformLocation(program, "uVideoMatrix")
+            check(cropLocation >= 0 && videoMatrixLocation >= 0) { "Required shader input not found" }
             check(positionLocation >= 0 && uvLocation >= 0 && colorLocation >= 0 &&
                 samplerLocation >= 0 && hasTextureLocation >= 0 &&
                 videoSamplerLocation >= 0 && isVideoLocation >= 0) { "Required shader input not found" }
@@ -186,11 +190,13 @@ internal class NexoraGlRenderer(
                     if (muteVideoAudio) setVolume(0f, 0f)
                     isLooping = true
                     prepare()
-                    start()
                 }
             }
 
             val initialFrame = gifBitmap ?: bitmap
+            val imageWidth = initialFrame?.width ?: 0
+            val imageHeight = initialFrame?.height ?: 0
+            val videoMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
             if (initialFrame != null) {
                 val ids = IntArray(1)
                 GLES20.glGenTextures(1, ids, 0)
@@ -215,12 +221,17 @@ internal class NexoraGlRenderer(
 
             while (running.get()) {
                 if (!visible.get()) {
+                    mediaPlayer?.let { if (it.isPlaying) it.pause() }
                     try { sleep(200L) } catch (_: InterruptedException) { }
                     continue
                 }
+                mediaPlayer?.let { if (!it.isPlaying) it.start() }
                 val frameStartNs = System.nanoTime()
                 if (isVideo) {
-                    try { videoSurfaceTexture?.updateTexImage() }
+                    try {
+                        videoSurfaceTexture?.updateTexImage()
+                        videoSurfaceTexture?.getTransformMatrix(videoMatrix)
+                    }
                     catch (failure: RuntimeException) { Log.w(TAG, "Video frame update failed", failure) }
                 }
                 val gifFrame = gifBitmap
@@ -258,6 +269,18 @@ internal class NexoraGlRenderer(
                 GLES20.glUniform1i(videoSamplerLocation, 1)
                 GLES20.glUniform1f(isVideoLocation, if (isVideo) 1f else 0f)
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                val mediaWidth = if (isVideo) mediaPlayer?.videoWidth ?: 0 else imageWidth
+                val mediaHeight = if (isVideo) mediaPlayer?.videoHeight ?: 0 else imageHeight
+                var cropX = 1f
+                var cropY = 1f
+                if (mediaWidth > 0 && mediaHeight > 0) {
+                    val mediaRatio = mediaWidth.toFloat() / mediaHeight
+                    val screenRatio = width.get().toFloat() / height.get()
+                    if (mediaRatio > screenRatio) cropX = screenRatio / mediaRatio
+                    else cropY = mediaRatio / screenRatio
+                }
+                GLES20.glUniform2f(cropLocation, cropX, cropY)
+                GLES20.glUniformMatrix4fv(videoMatrixLocation, 1, false, videoMatrix, 0)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
@@ -332,7 +355,16 @@ internal class NexoraGlRenderer(
         const val MAX_GIF_DURATION_MS = 120_000
         const val DEFAULT_GIF_DURATION_MS = 1_000
         val gifPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
-        const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord; void main(){ gl_Position=aPosition; vTexCoord=aTexCoord; }"
-        const val FRAGMENT_SHADER = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; uniform samplerExternalOES uVideoTexture; uniform float uHasTexture; uniform float uIsVideo; varying vec2 vTexCoord; void main(){ vec4 imageColor=texture2D(uTexture,vTexCoord); vec4 videoColor=texture2D(uVideoTexture,vTexCoord); vec4 mediaColor=mix(imageColor,videoColor,uIsVideo); gl_FragColor=mix(uColor,mediaColor,uHasTexture); }"
+        const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; " +
+            "uniform vec2 uCrop; uniform mat4 uVideoMatrix; varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
+            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5; vImageCoord=c; " +
+            "vVideoCoord=(uVideoMatrix*vec4(c.x,1.0-c.y,0.0,1.0)).xy; }"
+        const val FRAGMENT_SHADER = "#extension GL_OES_EGL_image_external : require\n" +
+            "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; " +
+            "uniform samplerExternalOES uVideoTexture; uniform float uHasTexture; uniform float uIsVideo; " +
+            "varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
+            "void main(){ vec4 imageColor=texture2D(uTexture,vImageCoord); " +
+            "vec4 videoColor=texture2D(uVideoTexture,vVideoCoord); " +
+            "vec4 mediaColor=mix(imageColor,videoColor,uIsVideo); gl_FragColor=mix(uColor,mediaColor,uHasTexture); }"
     }
 }

@@ -42,7 +42,80 @@
       "title": "Espacio y galaxias",
       "minimum": 9,
       "maximum": 18,
-      "items": []
+      "items": [
+        {
+          "id": "space-01",
+          "title": "Nebulosa violeta",
+          "asset": "offline-wallpapers/videos/space-01.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-02",
+          "title": "Nebulosa esmeralda",
+          "asset": "offline-wallpapers/videos/space-02.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-03",
+          "title": "Galaxia espiral",
+          "asset": "offline-wallpapers/videos/space-03.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-04",
+          "title": "Galaxia rosa",
+          "asset": "offline-wallpapers/videos/space-04.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-05",
+          "title": "Salto hiperespacial",
+          "asset": "offline-wallpapers/videos/space-05.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-06",
+          "title": "Tunel dorado",
+          "asset": "offline-wallpapers/videos/space-06.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-07",
+          "title": "Planeta azul",
+          "asset": "offline-wallpapers/videos/space-07.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-08",
+          "title": "Planeta con anillos",
+          "asset": "offline-wallpapers/videos/space-08.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        },
+        {
+          "id": "space-09",
+          "title": "Lluvia de estrellas",
+          "asset": "offline-wallpapers/videos/space-09.mp4",
+          "license": "Apache-2.0",
+          "source": "tools/generate_space_loops.py",
+          "attribution": "NEXORA"
+        }
+      ]
     }
   ]
 }

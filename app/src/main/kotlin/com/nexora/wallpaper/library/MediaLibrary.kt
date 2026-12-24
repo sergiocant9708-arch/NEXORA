@@ -2,10 +2,12 @@ package com.nexora.wallpaper.library
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** Persistent catalog of user-selected images, GIFs and videos. */
 class MediaLibrary(context: Context) {
@@ -41,6 +43,30 @@ class MediaLibrary(context: Context) {
         save(current + item)
         return item
     }
+
+    /** Copia un video incluido en la app a almacenamiento privado y lo agrega a la biblioteca. */
+    @Synchronized
+    fun addBundled(wallpaper: OfflineWallpaper): MediaItem {
+        val folder = File(appContext.filesDir, "offline").apply { mkdirs() }
+        val target = File(folder, "${wallpaper.id}.mp4")
+        if (!target.exists()) {
+            val partial = File(folder, "${wallpaper.id}.tmp")
+            appContext.assets.open(wallpaper.assetPath).use { input ->
+                partial.outputStream().use { input.copyTo(it) }
+            }
+            check(partial.renameTo(target)) { "No se pudo guardar el video." }
+        }
+        val item = MediaItem(Uri.fromFile(target).toString(), wallpaper.title, "video/mp4")
+        val current = items()
+        if (current.none { it.uri == item.uri }) save(current + item)
+        return item
+    }
+
+    fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+
+    fun stopObserving(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        preferences.unregisterOnSharedPreferenceChangeListener(listener)
 
     @Synchronized
     fun remove(uriString: String) {
@@ -118,6 +144,9 @@ class MediaLibrary(context: Context) {
         private const val KEY_ITEMS = "items"
         private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
         private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
+
+        fun affectsWallpaper(key: String?): Boolean =
+            key == KEY_SELECTED_URI || key == KEY_MUTED_VIDEO_URIS
     }
 }
 

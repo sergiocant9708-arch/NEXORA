@@ -1,6 +1,7 @@
 package com.nexora.wallpaper.wallpaper
 
 import com.nexora.wallpaper.library.MediaLibrary
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
@@ -21,6 +22,20 @@ class NexoraWallpaperService : WallpaperService() {
         private var surfaceWidth = 1
         private var surfaceHeight = 1
         private var restartAttempts = 0
+
+        // SharedPreferences guarda referencias debiles: el listener debe vivir en un campo.
+        private val selectionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (MediaLibrary.affectsWallpaper(key) && surfaceAvailable) {
+                stopRenderer()
+                restartAttempts = 0
+                startRenderer(surfaceHolder)
+            }
+        }
+
+        override fun onCreate(surfaceHolder: SurfaceHolder) {
+            super.onCreate(surfaceHolder)
+            MediaLibrary(this@NexoraWallpaperService).observe(selectionListener)
+        }
 
         override fun onSurfaceCreated(holder: SurfaceHolder) {
             super.onSurfaceCreated(holder)
@@ -66,6 +81,7 @@ class NexoraWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            MediaLibrary(this@NexoraWallpaperService).stopObserving(selectionListener)
             surfaceAvailable = false
             stopRenderer()
             super.onDestroy()
@@ -78,7 +94,7 @@ class NexoraWallpaperService : WallpaperService() {
 
             val mediaLibrary = MediaLibrary(this@NexoraWallpaperService)
             val selectedUri = mediaLibrary.selectedUri()
-            val selectedMimeType = selectedUri?.let { uri ->
+            val selectedMimeType = mediaLibrary.selectedItem()?.mimeType ?: selectedUri?.let { uri ->
                 contentResolver.getType(android.net.Uri.parse(uri))
             }
             val muteSelectedVideo = selectedUri?.let(mediaLibrary::isVideoMuted) == true

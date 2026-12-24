@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
@@ -25,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.nexora.wallpaper.library.MediaLibrary
+import com.nexora.wallpaper.render.blurredBackdrop
 import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 
 /** Muestra un fondo a pantalla completa antes de aplicarlo. */
@@ -49,7 +51,11 @@ class PreviewActivity : Activity() {
         if (item.mimeType.startsWith("video/")) {
             root.addView(videoView(library.isVideoMuted(item.uri)), full)
         } else {
-            root.addView(imageView(Uri.parse(item.uri)), full.apply { bottomMargin = dp(100) })
+            val uri = Uri.parse(item.uri)
+            root.addView(backdropView(uri), full)
+            root.addView(imageView(uri), FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
         }
 
         val buttons = LinearLayout(this).apply { setPadding(dp(20), dp(12), dp(20), dp(36)) }
@@ -110,6 +116,17 @@ class PreviewActivity : Activity() {
             view.width / 2f, view.height / 2f
         )
         view.setTransform(matrix)
+    }
+
+    private fun backdropView(uri: Uri): ImageView = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        try {
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?.let { setImageBitmap(blurredBackdrop(it)) }
+        } catch (_: Exception) {
+            // Sin relleno queda el fondo negro.
+        }
     }
 
     private fun imageView(uri: Uri): ImageView = ImageView(this).apply {

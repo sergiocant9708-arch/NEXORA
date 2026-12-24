@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var libraryContent: LinearLayout
     private lateinit var categoryBar: LinearLayout
     private var selectedCategory = "Todo"
+    private val thumbnails = HashMap<String, android.graphics.Bitmap>()
 
     private val bg = Color.rgb(10, 13, 20)
     private val panel = Color.rgb(23, 29, 42)
@@ -348,6 +349,8 @@ class MainActivity : Activity() {
                 } finally {
                     retriever.release()
                 }
+            } else if (uri.scheme == "file") {
+                selectedPreview.setImageBitmap(fileThumbnail(uri))
             } else if (android.os.Build.VERSION.SDK_INT >= 29) {
                 selectedPreview.setImageBitmap(contentResolver.loadThumbnail(uri, android.util.Size(dp(420), dp(220)), null))
             } else {
@@ -452,6 +455,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun fileThumbnail(uri: Uri): android.graphics.Bitmap? {
+        thumbnails[uri.toString()]?.let { return it }
+        val path = uri.path ?: return null
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, bounds)
+        val options = android.graphics.BitmapFactory.Options()
+        options.inSampleSize = 1
+        while (bounds.outWidth / (options.inSampleSize * 2) >= 480) options.inSampleSize *= 2
+        return android.graphics.BitmapFactory.decodeFile(path, options)?.also { thumbnails[uri.toString()] = it }
+    }
+
     private fun loadLibraryThumbnail(item: MediaItem, target: android.widget.ImageView) {
         try {
             val uri = Uri.parse(item.uri)
@@ -481,6 +495,8 @@ class MainActivity : Activity() {
                         target.setImageBitmap(bitmap)
                     }
                 }
+            } else if (uri.scheme == "file") {
+                target.setImageBitmap(fileThumbnail(uri))
             } else {
                 contentResolver.openInputStream(uri)?.use {
                     target.setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))

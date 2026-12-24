@@ -36,7 +36,6 @@ internal class NexoraGlRenderer(
     private val imageUri: String?,
     private val imageMimeType: String?,
     private val muteVideoAudio: Boolean,
-    private val imageMotion: Boolean,
     private val onUnexpectedStop: () -> Unit
 ) : Thread("NEXORA-GL-RenderThread") {
     private val running = AtomicBoolean(true)
@@ -98,7 +97,17 @@ internal class NexoraGlRenderer(
                 }
                 if (gifMovie == null) {
                     try {
-                        contentResolver.openInputStream(uri)?.use { input ->
+                        if (android.os.Build.VERSION.SDK_INT >= 28) {
+                            bitmap = android.graphics.ImageDecoder.decodeBitmap(
+                                android.graphics.ImageDecoder.createSource(contentResolver, uri)
+                            ) { decoder, info, _ ->
+                                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                                val largest = maxOf(info.size.width, info.size.height)
+                                if (largest > MAX_GIF_DIMENSION) {
+                                    decoder.setTargetSampleSize((largest + MAX_GIF_DIMENSION - 1) / MAX_GIF_DIMENSION)
+                                }
+                            }
+                        } else contentResolver.openInputStream(uri)?.use { input ->
                             bitmap = BitmapFactory.decodeStream(input)
                         }
                         if (bitmap == null) Log.e(TAG, "Selected image decoder returned null for $uri")
@@ -167,9 +176,7 @@ internal class NexoraGlRenderer(
             val isVideoLocation = GLES20.glGetUniformLocation(program, "uIsVideo")
             val cropLocation = GLES20.glGetUniformLocation(program, "uCrop")
             val videoMatrixLocation = GLES20.glGetUniformLocation(program, "uVideoMatrix")
-            val offsetLocation = GLES20.glGetUniformLocation(program, "uOffset")
-            val motionStartNs = System.nanoTime()
-            check(cropLocation >= 0 && videoMatrixLocation >= 0 && offsetLocation >= 0) { "Required shader input not found" }
+            check(cropLocation >= 0 && videoMatrixLocation >= 0) { "Required shader input not found" }
             check(positionLocation >= 0 && uvLocation >= 0 && colorLocation >= 0 &&
                 samplerLocation >= 0 && hasTextureLocation >= 0 &&
                 videoSamplerLocation >= 0 && isVideoLocation >= 0) { "Required shader input not found" }
@@ -279,22 +286,16 @@ internal class NexoraGlRenderer(
                 if (mediaWidth > 0 && mediaHeight > 0) {
                     val mediaRatio = mediaWidth.toFloat() / mediaHeight
                     val screenRatio = width.get().toFloat() / height.get()
-                    if (mediaRatio > screenRatio) cropX = screenRatio / mediaRatio
-                    else cropY = mediaRatio / screenRatio
-                }
-                var offsetX = 0f
-                var offsetY = 0f
-                if (imageMotion && !isVideo && gifMovie == null) {
-                    // Acercamiento y desplazamiento lentos, sin salirse de la imagen.
-                    val phase = (frameStartNs - motionStartNs) / 1_000_000_000.0 * 2.0 * Math.PI / MOTION_PERIOD_S
-                    val zoom = 1f + MOTION_ZOOM * (0.5f - 0.5f * kotlin.math.cos(phase).toFloat())
-                    offsetX = cropX * (1f - 1f / zoom) * 0.5f * kotlin.math.sin(phase).toFloat()
-                    offsetY = cropY * (1f - 1f / zoom) * 0.5f * kotlin.math.sin(phase * 2.0).toFloat()
-                    cropX /= zoom
-                    cropY /= zoom
+                    if (isVideo) {
+                        if (mediaRatio > screenRatio) cropX = screenRatio / mediaRatio
+                        else cropY = mediaRatio / screenRatio
+                    } else {
+                        // Valores mayores que 1 dejan franjas negras y muestran la imagen entera.
+                        if (mediaRatio > screenRatio) cropY = mediaRatio / screenRatio
+                        else cropX = screenRatio / mediaRatio
+                    }
                 }
                 GLES20.glUniform2f(cropLocation, cropX, cropY)
-                GLES20.glUniform2f(offsetLocation, offsetX, offsetY)
                 GLES20.glUniformMatrix4fv(videoMatrixLocation, 1, false, videoMatrix, 0)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
@@ -366,21 +367,20 @@ internal class NexoraGlRenderer(
     private companion object {
         const val TAG = "NEXORA-Renderer"
         const val MAX_GIF_DIMENSION = 2048
-        const val MOTION_PERIOD_S = 24.0
-        const val MOTION_ZOOM = 0.18f
         const val MIN_GIF_DURATION_MS = 100
         const val MAX_GIF_DURATION_MS = 120_000
         const val DEFAULT_GIF_DURATION_MS = 1_000
         val gifPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         const val VERTEX_SHADER = "attribute vec4 aPosition; attribute vec2 aTexCoord; " +
-            "uniform vec2 uCrop; uniform vec2 uOffset; uniform mat4 uVideoMatrix; varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
-            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5+uOffset; vImageCoord=c; " +
+            "uniform vec2 uCrop; uniform mat4 uVideoMatrix; varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
+            "void main(){ gl_Position=aPosition; vec2 c=(aTexCoord-0.5)*uCrop+0.5; vImageCoord=c; " +
             "vVideoCoord=(uVideoMatrix*vec4(c.x,1.0-c.y,0.0,1.0)).xy; }"
         const val FRAGMENT_SHADER = "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float; uniform vec4 uColor; uniform sampler2D uTexture; " +
             "uniform samplerExternalOES uVideoTexture; uniform float uHasTexture; uniform float uIsVideo; " +
             "varying vec2 vImageCoord; varying vec2 vVideoCoord; " +
-            "void main(){ vec4 imageColor=texture2D(uTexture,vImageCoord); " +
+            "void main(){ vec2 inside=step(vec2(0.0),vImageCoord)*step(vImageCoord,vec2(1.0)); " +
+            "vec4 imageColor=mix(vec4(0.0,0.0,0.0,1.0),texture2D(uTexture,vImageCoord),inside.x*inside.y); " +
             "vec4 videoColor=texture2D(uVideoTexture,vVideoCoord); " +
             "vec4 mediaColor=mix(imageColor,videoColor,uIsVideo); gl_FragColor=mix(uColor,mediaColor,uHasTexture); }"
     }

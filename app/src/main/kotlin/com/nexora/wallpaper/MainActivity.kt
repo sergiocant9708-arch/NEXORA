@@ -38,6 +38,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
         library.removeBundled()
+        library.importDefaults()
         // Solo al abrir la app, no al rotar ni al volver a ella.
         if (savedInstanceState == null) {
             setContentView(IntroView(this) {
@@ -91,7 +92,7 @@ class MainActivity : Activity() {
         }
         hero.addView(label("FONDO ACTUAL   •   LIVE", 10f, accent, true), matchWrap())
         selectedPreview = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             background = rounded(Color.rgb(12, 17, 27), 16)
         }
         val heroFrame = android.widget.FrameLayout(this).apply {
@@ -101,7 +102,7 @@ class MainActivity : Activity() {
         heroFrame.addView(selectedPreview, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        hero.addView(heroFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply {
+        hero.addView(heroFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260)).apply {
             topMargin = dp(12)
         })
         hero.addView(action("Vista previa y aplicar", accent, Color.rgb(8, 29, 28)) {
@@ -198,23 +199,13 @@ class MainActivity : Activity() {
         (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start()
     }
 
-    /** Vistas previas con movimiento para fotos y GIF. */
+    /** Vista previa animada de los GIF. */
     private fun animatePreview(item: MediaItem, target: android.widget.ImageView) {
         target.animate().cancel()
         target.clearAnimation()
         try {
             if (item.mimeType == "image/gif" && android.os.Build.VERSION.SDK_INT >= 28) {
                 showAnimated(target, android.graphics.ImageDecoder.createSource(contentResolver, Uri.parse(item.uri)))
-            } else if (item.mimeType.startsWith("image/") && library.hasMotion(item.uri)) {
-                target.startAnimation(android.view.animation.ScaleAnimation(
-                    1f, 1.15f, 1f, 1.15f,
-                    android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
-                    android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f
-                ).apply {
-                    duration = 8000
-                    repeatCount = android.view.animation.Animation.INFINITE
-                    repeatMode = android.view.animation.Animation.REVERSE
-                })
             }
         } catch (_: Exception) {
             // La imagen fija ya cargada se conserva.
@@ -379,7 +370,7 @@ class MainActivity : Activity() {
             clipToOutline = true
         }
         val thumbnail = android.widget.ImageView(this@MainActivity).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "Vista previa del archivo"
         }
         previewFrame.addView(thumbnail, android.widget.FrameLayout.LayoutParams(
@@ -402,7 +393,7 @@ class MainActivity : Activity() {
             Gravity.TOP or Gravity.START
         ).apply { leftMargin = dp(9); topMargin = dp(9) })
         addView(previewFrame, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(156)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(230)
         ))
         loadLibraryThumbnail(item, thumbnail)
         animatePreview(item, thumbnail)
@@ -442,19 +433,6 @@ class MainActivity : Activity() {
             renderLibrary()
         }, LinearLayout.LayoutParams(dp(82), dp(40)).apply { marginStart = dp(8) })
         addView(actions, matchWrap())
-
-        if (item.mimeType.startsWith("image/") && item.mimeType != "image/gif") {
-            addView(Switch(this@MainActivity).apply {
-                text = "Movimiento suave"
-                textSize = 12f
-                setTextColor(muted)
-                isChecked = library.hasMotion(item.uri)
-                setOnCheckedChangeListener { _, enabled ->
-                    library.setMotion(item.uri, enabled)
-                    renderLibrary()
-                }
-            }, matchWrap())
-        }
 
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {

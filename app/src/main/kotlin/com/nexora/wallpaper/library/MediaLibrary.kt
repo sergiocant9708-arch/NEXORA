@@ -57,14 +57,35 @@ class MediaLibrary(context: Context) {
         folder.deleteRecursively()
     }
 
-    fun hasMotion(uriString: String): Boolean =
-        preferences.getStringSet(KEY_STILL_URIS, emptySet())?.contains(uriString) != true
-
+    /**
+     * Agrega a la biblioteca las imagenes incluidas en assets/defaults. Cada una se importa una sola
+     * vez: si el usuario la quita, no vuelve a aparecer.
+     */
     @Synchronized
-    fun setMotion(uriString: String, enabled: Boolean) {
-        val still = preferences.getStringSet(KEY_STILL_URIS, emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (enabled) still.remove(uriString) else still.add(uriString)
-        preferences.edit().putStringSet(KEY_STILL_URIS, still).apply()
+    fun importDefaults() {
+        val names = appContext.assets.list(DEFAULTS).orEmpty()
+        val done = preferences.getStringSet(KEY_DEFAULTS_DONE, emptySet()).orEmpty()
+        val pending = names.filterNot { it in done }.sorted()
+        if (pending.isEmpty()) return
+        val folder = File(appContext.filesDir, DEFAULTS).apply { mkdirs() }
+        val added = pending.map { name ->
+            val target = File(folder, name)
+            appContext.assets.open("$DEFAULTS/$name").use { input ->
+                target.outputStream().use { input.copyTo(it) }
+            }
+            val mime = when (target.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                "mp4" -> "video/mp4"
+                else -> "image/jpeg"
+            }
+            MediaItem(Uri.fromFile(target).toString(), target.nameWithoutExtension, mime)
+        }
+        val current = items()
+        save(current + added.filterNot { item -> current.any { it.uri == item.uri } })
+        if (selectedUri() == null) added.firstOrNull()?.let { select(it.uri) }
+        preferences.edit().putStringSet(KEY_DEFAULTS_DONE, done + pending).apply()
     }
 
     fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
@@ -149,10 +170,11 @@ class MediaLibrary(context: Context) {
         private const val KEY_ITEMS = "items"
         private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
         private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
-        private const val KEY_STILL_URIS = "still_image_uris"
+        private const val DEFAULTS = "defaults"
+        private const val KEY_DEFAULTS_DONE = "imported_defaults"
 
         fun affectsWallpaper(key: String?): Boolean =
-            key == KEY_SELECTED_URI || key == KEY_MUTED_VIDEO_URIS || key == KEY_STILL_URIS
+            key == KEY_SELECTED_URI || key == KEY_MUTED_VIDEO_URIS
     }
 }
 

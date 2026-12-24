@@ -19,8 +19,6 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.Animation
-import android.view.animation.ScaleAnimation
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -51,7 +49,7 @@ class PreviewActivity : Activity() {
         if (item.mimeType.startsWith("video/")) {
             root.addView(videoView(library.isVideoMuted(item.uri)), full)
         } else {
-            root.addView(imageView(Uri.parse(item.uri), item.mimeType), full)
+            root.addView(imageView(Uri.parse(item.uri)), full.apply { bottomMargin = dp(100) })
         }
 
         val buttons = LinearLayout(this).apply { setPadding(dp(20), dp(12), dp(20), dp(36)) }
@@ -114,8 +112,8 @@ class PreviewActivity : Activity() {
         view.setTransform(matrix)
     }
 
-    private fun imageView(uri: Uri, mimeType: String): ImageView = ImageView(this).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
+    private fun imageView(uri: Uri): ImageView = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
         try {
             if (Build.VERSION.SDK_INT >= 28) {
                 val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
@@ -126,16 +124,6 @@ class PreviewActivity : Activity() {
                 (drawable as? AnimatedImageDrawable)?.start()
             } else {
                 setImageURI(uri)
-            }
-            if (mimeType != "image/gif" && library.hasMotion(uri.toString())) {
-                startAnimation(ScaleAnimation(
-                    1f, 1.18f, 1f, 1.18f,
-                    Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f
-                ).apply {
-                    duration = 12_000
-                    repeatCount = Animation.INFINITE
-                    repeatMode = Animation.REVERSE
-                })
             }
         } catch (_: Exception) {
             Toast.makeText(this@PreviewActivity, "No se pudo abrir la imagen.", Toast.LENGTH_LONG).show()

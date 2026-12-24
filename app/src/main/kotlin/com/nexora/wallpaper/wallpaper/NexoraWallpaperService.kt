@@ -108,7 +108,6 @@ class NexoraWallpaperService : WallpaperService() {
                 imageUri = selectedUri,
                 imageMimeType = selectedMimeType,
                 muteVideoAudio = muteSelectedVideo,
-                imageMotion = selectedUri?.let(mediaLibrary::hasMotion) == true,
                 initialWidth = surfaceWidth,
                 initialHeight = surfaceHeight,
                 onUnexpectedStop = { scheduleRendererRestart(candidate) }

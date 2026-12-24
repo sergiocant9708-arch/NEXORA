@@ -19,8 +19,8 @@ android {
         applicationId = "com.nexora.wallpaper"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.10.0"
+        versionCode = providers.environmentVariable("NEXORA_VERSION_CODE").orNull?.toInt() ?: 19
+        versionName = "0.11.0"
     }
 
     if (hasReleaseSigning) {

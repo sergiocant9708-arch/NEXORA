@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-W, H, FPS, N = 540, 960, 24, 144
+W, H, FPS, N = 720, 1280, 24, 144
 ASSETS = Path("app/src/main/assets")
 Y, X = np.mgrid[0:H, 0:W].astype(np.float32)
 CX, CY = X - W / 2, Y - H / 2
@@ -60,7 +60,7 @@ class Stars:
 
 def nebula(color_a, color_b):
     def make(rng):
-        n1, n2, stars = fbm(rng), fbm(rng), Stars(rng, 600)
+        n1, n2, stars = fbm(rng), fbm(rng), Stars(rng, 900)
 
         def frame(t):
             ox, oy = 40 * np.cos(TAU * t), 40 * np.sin(TAU * t)
@@ -103,10 +103,10 @@ def warp(color):
                 p = np.clip(d - step * .004, 0, 1) ** 2.4 * H * .62
                 x = (W / 2 + np.cos(angle) * p).astype(int)
                 y = (H / 2 + np.sin(angle) * p).astype(int)
-                ok = (x >= 0) & (x < W - 1) & (y >= 0) & (y < H - 1)
-                v = (d * (1 - step / 26))[ok]
-                for dx in (0, 1):
-                    np.add.at(img, (y[ok], x[ok] + dx), v[:, None] * color * .7)
+                ok = (x >= 0) & (x < W - 2) & (y >= 0) & (y < H - 1)
+                v = (np.minimum(d * 1.8, 1) * (1 - step / 26))[ok]
+                for dx in (0, 1, 2):
+                    np.add.at(img, (y[ok], x[ok] + dx), v[:, None] * color * .8)
             return img
         return frame
     return make
@@ -189,6 +189,10 @@ def main():
             raise SystemExit(f"ffmpeg fallo en {name}")
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "1", "-i", str(ASSETS / asset),
                         "-frames:v", "1", "-vf", "scale=180:320", str((ASSETS / asset).with_suffix(".jpg"))],
+                       check=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(ASSETS / asset),
+                        "-vf", "fps=12,scale=180:320", "-c:v", "libwebp_anim", "-loop", "0",
+                        "-quality", "65", str((ASSETS / asset).with_suffix(".webp"))],
                        check=True)
         items.append({"id": name, "title": title, "asset": asset, "license": "Apache-2.0",
                       "source": "tools/generate_space_loops.py", "attribution": "NEXORA"})

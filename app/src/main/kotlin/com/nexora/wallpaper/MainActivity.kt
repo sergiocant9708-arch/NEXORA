@@ -69,7 +69,14 @@ class MainActivity : Activity() {
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             background = rounded(Color.rgb(12, 17, 27), 16)
         }
-        hero.addView(selectedPreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply {
+        val heroFrame = android.widget.FrameLayout(this).apply {
+            background = rounded(Color.rgb(12, 17, 27), 16)
+            clipToOutline = true
+        }
+        heroFrame.addView(selectedPreview, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        hero.addView(heroFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply {
             topMargin = dp(12)
         })
         hero.addView(action("Vista previa y aplicar", accent, Color.rgb(8, 29, 28)) {
@@ -107,9 +114,7 @@ class MainActivity : Activity() {
                 val preview = android.widget.ImageView(this).apply {
                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                     contentDescription = "Vista previa de " + wallpaper.title
-                    assets.open(wallpaper.assetPath.removeSuffix(".mp4") + ".jpg").use {
-                        setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))
-                    }
+                    showBundledPreview(this, wallpaper.assetPath.removeSuffix(".mp4"))
                 }
                 row.addView(preview, LinearLayout.LayoutParams(dp(45), dp(80)).apply { marginEnd = dp(10) })
                 row.addView(label(wallpaper.title, 14f, Color.WHITE),
@@ -191,6 +196,53 @@ class MainActivity : Activity() {
             setOnClickListener { click() }
         }
 
+    /** Muestra el WebP animado (Android 9+) o la imagen fija en versiones anteriores. */
+    private fun showBundledPreview(target: android.widget.ImageView, base: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            showAnimated(target, android.graphics.ImageDecoder.createSource(assets, "$base.webp"))
+        } else {
+            assets.open("$base.jpg").use {
+                target.setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))
+            }
+        }
+    }
+
+    @android.annotation.TargetApi(28)
+    private fun showAnimated(target: android.widget.ImageView, source: android.graphics.ImageDecoder.Source) {
+        val drawable = android.graphics.ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+            val largest = maxOf(info.size.width, info.size.height)
+            if (largest > 720) decoder.setTargetSampleSize((largest + 719) / 720)
+        }
+        target.setImageDrawable(drawable)
+        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start()
+    }
+
+    /** Vistas previas con movimiento para fotos, GIF y fondos incluidos. */
+    private fun animatePreview(item: MediaItem, target: android.widget.ImageView) {
+        target.animate().cancel()
+        target.clearAnimation()
+        try {
+            val bundled = library.bundledId(item)
+            if (bundled != null) {
+                showBundledPreview(target, "offline-wallpapers/videos/$bundled")
+            } else if (item.mimeType == "image/gif" && android.os.Build.VERSION.SDK_INT >= 28) {
+                showAnimated(target, android.graphics.ImageDecoder.createSource(contentResolver, Uri.parse(item.uri)))
+            } else if (item.mimeType.startsWith("image/") && library.hasMotion(item.uri)) {
+                target.startAnimation(android.view.animation.ScaleAnimation(
+                    1f, 1.15f, 1f, 1.15f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f
+                ).apply {
+                    duration = 8000
+                    repeatCount = android.view.animation.Animation.INFINITE
+                    repeatMode = android.view.animation.Animation.REVERSE
+                })
+            }
+        } catch (_: Exception) {
+            // La imagen fija ya cargada se conserva.
+        }
+    }
+
     private fun useBundled(wallpaper: com.nexora.wallpaper.library.OfflineWallpaper) {
         try {
             library.select(library.addBundled(wallpaper).uri)
@@ -249,7 +301,11 @@ class MainActivity : Activity() {
         val all = library.items()
         countSummary.text = "${all.size} ELEMENTOS"
         val selected = library.selectedItem()
-        if (selected != null) loadPreview(selected) else selectedPreview.setImageDrawable(null)
+        selectedPreview.clearAnimation()
+        if (selected != null) {
+            loadPreview(selected)
+            animatePreview(selected, selectedPreview)
+        } else selectedPreview.setImageDrawable(null)
         val categories = listOf("Todo", "Fotos", "GIF", "Videos")
         categoryBar.removeAllViews()
         categories.forEach { category ->
@@ -352,6 +408,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(156)
         ))
         loadLibraryThumbnail(item, thumbnail)
+        animatePreview(item, thumbnail)
 
         if (library.selectedUri() == item.uri) {
             previewFrame.addView(TextView(this@MainActivity).apply {
@@ -387,6 +444,19 @@ class MainActivity : Activity() {
             renderLibrary()
         }, LinearLayout.LayoutParams(dp(82), dp(40)).apply { marginStart = dp(8) })
         addView(actions, matchWrap())
+
+        if (item.mimeType.startsWith("image/") && item.mimeType != "image/gif") {
+            addView(Switch(this@MainActivity).apply {
+                text = "Movimiento suave"
+                textSize = 12f
+                setTextColor(muted)
+                isChecked = library.hasMotion(item.uri)
+                setOnCheckedChangeListener { _, enabled ->
+                    library.setMotion(item.uri, enabled)
+                    renderLibrary()
+                }
+            }, matchWrap())
+        }
 
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {

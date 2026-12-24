@@ -49,7 +49,8 @@ class MediaLibrary(context: Context) {
     fun addBundled(wallpaper: OfflineWallpaper): MediaItem {
         val folder = File(appContext.filesDir, "offline").apply { mkdirs() }
         val target = File(folder, "${wallpaper.id}.mp4")
-        if (!target.exists()) {
+        val size = appContext.assets.openFd(wallpaper.assetPath).use { it.length }
+        if (target.length() != size) {
             val partial = File(folder, "${wallpaper.id}.tmp")
             appContext.assets.open(wallpaper.assetPath).use { input ->
                 partial.outputStream().use { input.copyTo(it) }
@@ -60,6 +61,22 @@ class MediaLibrary(context: Context) {
         val current = items()
         if (current.none { it.uri == item.uri }) save(current + item)
         return item
+    }
+
+    fun bundledId(item: MediaItem): String? {
+        val path = Uri.parse(item.uri).takeIf { it.scheme == "file" }?.path ?: return null
+        val file = File(path)
+        return file.nameWithoutExtension.takeIf { file.parentFile == File(appContext.filesDir, "offline") }
+    }
+
+    fun hasMotion(uriString: String): Boolean =
+        preferences.getStringSet(KEY_STILL_URIS, emptySet())?.contains(uriString) != true
+
+    @Synchronized
+    fun setMotion(uriString: String, enabled: Boolean) {
+        val still = preferences.getStringSet(KEY_STILL_URIS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (enabled) still.remove(uriString) else still.add(uriString)
+        preferences.edit().putStringSet(KEY_STILL_URIS, still).apply()
     }
 
     fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
@@ -144,9 +161,10 @@ class MediaLibrary(context: Context) {
         private const val KEY_ITEMS = "items"
         private const val KEY_SELECTED_URI = "selected_wallpaper_uri"
         private const val KEY_MUTED_VIDEO_URIS = "muted_video_uris"
+        private const val KEY_STILL_URIS = "still_image_uris"
 
         fun affectsWallpaper(key: String?): Boolean =
-            key == KEY_SELECTED_URI || key == KEY_MUTED_VIDEO_URIS
+            key == KEY_SELECTED_URI || key == KEY_MUTED_VIDEO_URIS || key == KEY_STILL_URIS
     }
 }
 

@@ -3,7 +3,14 @@ package com.nexora.wallpaper
 import android.app.Activity
 import android.app.WallpaperManager
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import android.graphics.SurfaceTexture
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -12,13 +19,14 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.nexora.core.EngineConfig
 import com.nexora.wallpaper.library.MediaItem
 import com.nexora.wallpaper.library.MediaLibrary
+import com.nexora.wallpaper.render.NexoraGlRenderer
 import com.nexora.wallpaper.wallpaper.NexoraWallpaperService
 
 class MainActivity : Activity() {
@@ -28,10 +36,18 @@ class MainActivity : Activity() {
     private val rowScroll = HashMap<String, Int>()
     private val thumbnails = HashMap<String, android.graphics.Bitmap>()
 
-    private val bg = Color.rgb(10, 13, 20)
-    private val panel = Color.rgb(23, 29, 42)
-    private val accent = Color.rgb(105, 231, 207)
-    private val muted = Color.rgb(158, 171, 190)
+    private val panel = Ui.surface
+    private val muted = Ui.muted
+    private lateinit var heroVideo: TextureView
+    private var heroSurface: Surface? = null
+    private var heroRenderer: NexoraGlRenderer? = null
+    private var heroKey: String? = null
+    private var heroOnScreen = true
+    private var started = false
+    /** Fila de cada categoria, para saltar a ella desde los accesos de arriba. */
+    private val rows = HashMap<String, View>()
+    private lateinit var pageScroll: ScrollView
+    private lateinit var chips: LinearLayout
     private lateinit var selectedPreview: android.widget.ImageView
     private lateinit var countSummary: TextView
 
@@ -66,76 +82,194 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        window.statusBarColor = Ui.background
+        window.navigationBarColor = Ui.background
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        val scroll = android.widget.ScrollView(this).apply { clipToPadding = false; setPadding(0, 0, 0, dp(20)) }
+        val root = FrameLayout(this)
+        val fill = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        root.addView(AuroraView(this), fill)
+        pageScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(24))
+            setPadding(dp(20), dp(18), dp(20), dp(36))
         }
+
         val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        brand.addView(label("NEXORA", 27f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(42), 1f))
-        brand.addView(label("LIVE WALLPAPER", 10f, accent, true))
-        page.addView(brand, matchWrap())
-        page.addView(label("Tu pantalla,\ntu estilo.", 31f, Color.WHITE, true).apply {
-            setPadding(0, dp(22), 0, dp(5))
-        }, matchWrap())
-        page.addView(label("Tus fotos, GIF y videos como fondos animados.", 14f, muted).apply {
-            setPadding(0, 0, 0, dp(18))
-        }, matchWrap())
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(panel, 24)
-        }
-        hero.addView(label("FONDO ACTUAL   •   LIVE", 10f, accent, true), matchWrap())
-        selectedPreview = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            background = rounded(Color.rgb(12, 17, 27), 16)
-        }
-        val heroFrame = android.widget.FrameLayout(this).apply {
-            background = rounded(Color.rgb(12, 17, 27), 16)
-            clipToOutline = true
-        }
-        heroFrame.addView(selectedPreview, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        hero.addView(heroFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260)).apply {
-            topMargin = dp(12)
+        val name = label("NEXORA", 30f, Color.WHITE, true).apply { letterSpacing = 0.12f }
+        Ui.gradientText(name, Ui.rainbow)
+        brand.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        brand.addView(label("✦ LIVE", 11f, Color.WHITE, true).apply {
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = Ui.gradient(context, Ui.brand, 20)
         })
-        hero.addView(action("Vista previa y aplicar", accent, Color.rgb(8, 29, 28)) {
-            openWallpaperPreview()
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
-        page.addView(hero, matchWrap())
+        page.addView(brand, matchWrap())
+        page.addView(label("Tu pantalla,\ncobra vida.", 34f, Color.WHITE, true).apply {
+            setLineSpacing(0f, 0.95f)
+            setPadding(0, dp(18), 0, dp(6))
+        }, matchWrap())
+        page.addView(label("Fondos animados con movimiento, luz y partículas.", 14f, muted), matchWrap())
 
-        page.addView(section("AÑADIR CONTENIDO", "Importa tus archivos"), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(25); bottomMargin = dp(12) })
-        val imports = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        imports.addView(importTile("▧", "Fotos") { openGalleryPicker() },
-            LinearLayout.LayoutParams(0, dp(100), 1f).apply { marginEnd = dp(5) })
-        imports.addView(importTile("▶", "Videos") { openMediaPicker("video/*", REQUEST_VIDEO) },
-            LinearLayout.LayoutParams(0, dp(100), 1f).apply { leftMargin = dp(5); rightMargin = dp(5) })
-        imports.addView(importTile("GIF", "Animados") { openMediaPicker("image/gif", REQUEST_GIF) },
-            LinearLayout.LayoutParams(0, dp(100), 1f).apply { marginStart = dp(5) })
+        page.addView(buildHero(), matchWrap().apply { topMargin = dp(20) })
+
+        chips = LinearLayout(this)
+        page.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        }, matchWrap().apply { topMargin = dp(24) })
+
+        page.addView(section("AÑADIR CONTENIDO", "Importa lo tuyo"), matchWrap().apply {
+            topMargin = dp(24); bottomMargin = dp(12)
+        })
+        val imports = LinearLayout(this)
+        imports.addView(importTile("📷", "Fotos", intArrayOf(Ui.violet, Color.rgb(79, 70, 229))) { openGalleryPicker() },
+            LinearLayout.LayoutParams(0, dp(108), 1f).apply { marginEnd = dp(6) })
+        imports.addView(importTile("🎬", "Videos", intArrayOf(Ui.pink, Color.rgb(190, 24, 93))) {
+            openMediaPicker("video/*", REQUEST_VIDEO)
+        }, LinearLayout.LayoutParams(0, dp(108), 1f).apply { leftMargin = dp(6); rightMargin = dp(6) })
+        imports.addView(importTile("✨", "GIF", intArrayOf(Color.rgb(8, 145, 178), Color.rgb(37, 99, 235))) {
+            openMediaPicker("image/gif", REQUEST_GIF)
+        }, LinearLayout.LayoutParams(0, dp(108), 1f).apply { marginStart = dp(6) })
         page.addView(imports, matchWrap())
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("Mi biblioteca", 22f, Color.WHITE, true),
-            LinearLayout.LayoutParams(0, dp(38), 1f))
-        countSummary = label("0 ELEMENTOS", 10f, muted, true)
+        header.addView(label("Mi biblioteca", 24f, Color.WHITE, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        countSummary = label("0 FONDOS", 11f, Color.WHITE, true).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = Ui.rounded(context, panel, 14, Ui.stroke)
+        }
         header.addView(countSummary)
-        page.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(27); bottomMargin = dp(10) })
+        page.addView(header, matchWrap().apply { topMargin = dp(30); bottomMargin = dp(14) })
         libraryContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(libraryContent, matchWrap())
-        scroll.addView(page)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        pageScroll.addView(page)
+        pageScroll.setOnScrollChangeListener { _, _, y, _, _ ->
+            // Si la vista previa ya no se ve, deja de dibujarse para ahorrar bateria.
+            val hero = heroVideo.parent as View
+            val card = hero.parent as View
+            heroOnScreen = y < card.top + hero.bottom
+            heroRenderer?.setVisible(started && heroOnScreen)
+        }
+        root.addView(pageScroll, fill)
+        // En Android 15 o superior la app ocupa tambien las barras del sistema.
+        pageScroll.setOnApplyWindowInsetsListener { view, insets ->
+            @Suppress("DEPRECATION")
+            view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+            insets
+        }
         setContentView(root)
         renderLibrary()
+        for (index in 0 until page.childCount) {
+            page.getChildAt(index).apply {
+                alpha = 0f
+                translationY = dp(28).toFloat()
+                animate().alpha(1f).translationY(0f).setStartDelay(index * 60L).setDuration(420).start()
+            }
+        }
+    }
+
+    /** El fondo actual, en movimiento y con la forma de la pantalla del celular. */
+    private fun buildHero() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(16), dp(18), dp(16), dp(16))
+        background = Ui.rounded(context, Color.argb(215, 21, 21, 44), 30, Ui.stroke)
+
+        val metrics = resources.displayMetrics
+        val ratio = maxOf(metrics.heightPixels, metrics.widthPixels).toFloat() /
+            minOf(metrics.heightPixels, metrics.widthPixels)
+        val width = dp(216)
+
+        val phone = FrameLayout(context).apply {
+            background = Ui.gradient(context, Ui.rainbow, 32)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            elevation = dp(14).toFloat()
+        }
+        val screen = FrameLayout(context).apply {
+            background = Ui.rounded(context, Color.BLACK, 29)
+            clipToOutline = true
+        }
+        val fill = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        selectedPreview = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        screen.addView(selectedPreview, fill)
+        heroVideo = TextureView(context).apply {
+            isOpaque = false
+            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = startHero()
+                override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
+                    heroRenderer?.setSize(width, height)
+                }
+                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                    stopHero()
+                    return true
+                }
+                override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+            }
+            setOnClickListener { library.selectedUri()?.let { openPreview(PreviewActivity.EXTRA_URI, it) } }
+        }
+        screen.addView(heroVideo, fill)
+        phone.addView(screen, fill)
+        addView(phone, LinearLayout.LayoutParams(width, (width * ratio).toInt()))
+
+        addView(label("● EN USO AHORA", 11f, Ui.cyan, true).apply { letterSpacing = 0.1f },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(16) })
+        addView(action("Aplicar en mi pantalla", Ui.brand) { openWallpaperPreview() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(12) })
+    }
+
+    private fun startHero() {
+        val item = library.selectedItem() ?: return
+        val texture = heroVideo.surfaceTexture ?: return
+        if (heroRenderer != null && heroKey == item.uri) return
+        stopHero()
+        val surface = Surface(texture)
+        heroSurface = surface
+        heroKey = item.uri
+        heroRenderer = NexoraGlRenderer(
+            surface = surface,
+            targetFps = EngineConfig().targetFramesPerSecond,
+            initialWidth = heroVideo.width,
+            initialHeight = heroVideo.height,
+            contentResolver = contentResolver,
+            imageUri = item.uri,
+            imageMimeType = item.mimeType,
+            muteVideoAudio = true,
+            focusX = library.focusX(item.uri),
+            effects = library.effects(item.uri),
+            motion = library.motion(item.uri),
+            onUnexpectedStop = {}
+        ).apply { setVisible(started && heroOnScreen); start() }
+    }
+
+    private fun stopHero() {
+        heroRenderer?.let { current ->
+            current.requestStop()
+            try { current.join() } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+        heroRenderer = null
+        heroKey = null
+        heroSurface?.release()
+        heroSurface = null
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        heroRenderer?.setVisible(heroOnScreen)
+    }
+
+    override fun onStop() {
+        started = false
+        heroRenderer?.setVisible(false)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        stopHero()
+        super.onDestroy()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -149,43 +283,65 @@ class MainActivity : Activity() {
             setTextColor(color)
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-    }
-    private fun action(value: String, color: Int, foreground: Int, click: () -> Unit) =
+    private fun action(value: String, colors: IntArray, foreground: Int = Color.WHITE, click: () -> Unit) =
         TextView(this).apply {
             text = value
             textSize = 14f
             gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(foreground)
-            background = rounded(color, 14)
+            background = Ui.gradient(context, colors, 18)
             isClickable = true
             isFocusable = true
+            Ui.pressable(this, 18)
             setOnClickListener { click() }
         }
     private fun section(eyebrow: String, title: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(label(eyebrow, 10f, accent, true))
-        addView(label(title, 21f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, 0) })
+        addView(label(eyebrow, 11f, Ui.cyan, true).apply { letterSpacing = 0.12f })
+        addView(label(title, 24f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, 0) })
     }
-    private fun importTile(symbol: String, title: String, click: () -> Unit) =
+    private fun importTile(symbol: String, title: String, colors: IntArray, click: () -> Unit) =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = rounded(panel, 18)
+            background = Ui.gradient(context, colors, 24)
             isClickable = true
             isFocusable = true
-            addView(label(symbol, if (symbol == "GIF") 16f else 25f, accent, true).apply {
+            addView(label(symbol, 28f, Color.WHITE).apply { gravity = Gravity.CENTER })
+            addView(label(title, 13f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
+                setPadding(0, dp(6), 0, 0)
             })
-            addView(label(title, 12f, Color.WHITE, true).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(7), 0, 0)
-            })
+            Ui.pressable(this, 24)
             setOnClickListener { click() }
         }
+
+    private fun chip(category: String, count: Int) = label("${iconOf(category)}  $category  $count", 13f, Color.WHITE, true).apply {
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        background = Ui.rounded(context, panel, 22, Ui.stroke)
+        isClickable = true
+        isFocusable = true
+        Ui.pressable(this, 22)
+        setOnClickListener {
+            val row = rows[category] ?: return@setOnClickListener
+            val position = android.graphics.Rect()
+            row.getDrawingRect(position)
+            pageScroll.offsetDescendantRectToMyCoords(row, position)
+            pageScroll.smoothScrollTo(0, position.top - dp(12))
+        }
+    }
+
+    private fun iconOf(category: String) = when (category) {
+        "Carros" -> "🏎️"
+        "Universo" -> "🌌"
+        "Dibujos animados" -> "🧸"
+        "Anime" -> "⚔️"
+        "Navidad" -> "🎄"
+        MY_VIDEOS -> "🎬"
+        MY_GIFS -> "✨"
+        else -> "📷"
+    }
 
     @android.annotation.TargetApi(28)
     private fun showAnimated(target: android.widget.ImageView, source: android.graphics.ImageDecoder.Source) {
@@ -285,15 +441,22 @@ class MainActivity : Activity() {
 
     private fun renderLibrary() {
         val all = library.items()
-        countSummary.text = "${all.size} ELEMENTOS"
+        countSummary.text = "${all.size} FONDOS"
         val selected = library.selectedItem()
-        selectedPreview.clearAnimation()
         if (selected != null) {
-            loadPreview(selected)
-            animatePreview(selected, selectedPreview)
-        } else selectedPreview.setImageDrawable(null)
+            if (heroKey != selected.uri) {
+                stopHero()
+                loadPreview(selected)
+                if (heroVideo.isAvailable) startHero()
+            }
+        } else {
+            stopHero()
+            selectedPreview.setImageDrawable(null)
+        }
 
         libraryContent.removeAllViews()
+        chips.removeAllViews()
+        rows.clear()
         if (all.isEmpty()) {
             libraryContent.addView(label("Tu biblioteca está vacía. Añade fotos, GIF o videos.", 14f, muted))
             return
@@ -303,12 +466,17 @@ class MainActivity : Activity() {
         // Lo del usuario va en su propio bloque, separado de lo que trae la app.
         listOf("MIS ARCHIVOS" to MY_CATEGORIES, "FONDOS INCLUIDOS" to CATEGORIES).forEach { (title, categories) ->
             if (categories.none { it in groups }) return@forEach
-            libraryContent.addView(label(title, 11f, accent, true), matchWrap().apply {
+            libraryContent.addView(label(title, 11f, Ui.cyan, true).apply { letterSpacing = 0.12f }, matchWrap().apply {
                 topMargin = dp(6); bottomMargin = dp(12)
             })
             categories.forEach { category ->
                 val items = groups[category] ?: return@forEach
-                libraryContent.addView(categoryRow(category, items), matchWrap().apply { bottomMargin = dp(20) })
+                val row = categoryRow(category, items)
+                rows[category] = row
+                libraryContent.addView(row, matchWrap().apply { bottomMargin = dp(26) })
+                chips.addView(chip(category, items.size), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) })
             }
         }
     }
@@ -335,21 +503,23 @@ class MainActivity : Activity() {
     private fun categoryRow(category: String, items: List<MediaItem>) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         val header = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label(category, 18f, Color.WHITE, true),
+        header.addView(label("${iconOf(category)}  $category", 20f, Color.WHITE, true),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(label("${items.size}  ›", 12f, accent, true))
-        addView(header, matchWrap().apply { bottomMargin = dp(8) })
+        header.addView(label("${items.size}  ›", 13f, Ui.pink, true))
+        addView(header, matchWrap().apply { bottomMargin = dp(7) })
+        addView(View(context).apply { background = Ui.gradient(context, Ui.rainbow, 2) },
+            LinearLayout.LayoutParams(dp(54), dp(3)).apply { bottomMargin = dp(12) })
 
         if (category == MY_PHOTOS) {
-            addView(action("Borrar todas mis fotos (${items.size})", Color.rgb(43, 37, 48),
-                Color.rgb(255, 164, 174)) { confirmRemovePhotos(items) },
+            addView(action("Borrar todas mis fotos (${items.size})", DANGER_COLORS,
+                Ui.danger) { confirmRemovePhotos(items) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(10) })
         }
 
         val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
         items.forEach { item ->
             row.addView(createItemCard(item, category in MY_CATEGORIES),
-                LinearLayout.LayoutParams(dp(136), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
+                LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(12) })
         }
         val scroller = android.widget.HorizontalScrollView(this@MainActivity).apply {
             isHorizontalScrollBarEnabled = false
@@ -401,54 +571,65 @@ class MainActivity : Activity() {
     private fun createItemCard(item: MediaItem, removable: Boolean) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         val isSelected = library.selectedUri() == item.uri
-        val frame = android.widget.FrameLayout(this@MainActivity).apply {
-            background = rounded(panel, 14)
+        // El borde de color marca el fondo en uso.
+        val border = FrameLayout(context).apply {
+            background = if (isSelected) Ui.gradient(context, Ui.rainbow, 24)
+                else Ui.rounded(context, Ui.stroke, 24)
+            val edge = if (isSelected) dp(3) else dp(1)
+            setPadding(edge, edge, edge, edge)
+        }
+        val frame = FrameLayout(context).apply {
+            background = Ui.rounded(context, panel, 22)
             clipToOutline = true
         }
-        val thumbnail = android.widget.ImageView(this@MainActivity).apply {
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        val thumbnail = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Vista previa del archivo"
         }
-        frame.addView(thumbnail, android.widget.FrameLayout.LayoutParams(
+        frame.addView(thumbnail, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        border.addView(frame, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         val tag = when {
-            isSelected -> "EN USO"
+            isSelected -> "✓ EN USO"
             item.mimeType.startsWith("video/") -> "▶ VIDEO"
             item.mimeType == "image/gif" -> "GIF"
             else -> null
         }
         if (tag != null) {
-            frame.addView(label(tag, 10f, if (isSelected) Color.rgb(8, 29, 28) else Color.WHITE, true).apply {
-                setPadding(dp(8), dp(5), dp(8), dp(5))
-                background = rounded(if (isSelected) accent else Color.rgb(12, 18, 28), 9)
-            }, android.widget.FrameLayout.LayoutParams(
+            frame.addView(label(tag, 10f, Color.WHITE, true).apply {
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = if (isSelected) Ui.gradient(context, Ui.brand, 12)
+                    else Ui.rounded(context, Color.argb(200, 7, 7, 20), 12)
+            }, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.START
             ).apply { leftMargin = dp(8); topMargin = dp(8) })
         }
         // Proporcion 9:16, la de las imagenes: se ven completas.
-        addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(242)))
+        addView(border, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(267)))
         loadLibraryThumbnail(item, thumbnail)
         animatePreview(item, thumbnail)
-        frame.setOnClickListener { openPreview(PreviewActivity.EXTRA_URI, item.uri) }
+        Ui.pressable(border, 24)
+        border.setOnClickListener { openPreview(PreviewActivity.EXTRA_URI, item.uri) }
 
         addView(action(if (isSelected) "Seleccionado" else "Usar fondo",
-            if (isSelected) Color.rgb(43, 57, 69) else accent,
-            if (isSelected) Color.WHITE else Color.rgb(8, 29, 28)) {
+            if (isSelected) QUIET_COLORS else Ui.brand) {
             try {
                 library.select(item.uri)
                 renderLibrary()
             } catch (failure: Exception) {
                 Toast.makeText(this@MainActivity, failure.message ?: "No se pudo seleccionar", Toast.LENGTH_LONG).show()
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(6) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) })
 
         if (removable) {
-            addView(action("Quitar", Color.rgb(43, 37, 48), Color.rgb(255, 164, 174)) {
+            addView(action("Quitar", DANGER_COLORS, Ui.danger) {
                 library.remove(item.uri)
                 renderLibrary()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)).apply { topMargin = dp(6) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { topMargin = dp(6) })
         }
         if (item.mimeType.startsWith("video/")) {
             addView(Switch(this@MainActivity).apply {
@@ -536,6 +717,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private val QUIET_COLORS = intArrayOf(Color.rgb(44, 42, 82), Color.rgb(44, 42, 82))
+        private val DANGER_COLORS = intArrayOf(Color.rgb(52, 26, 48), Color.rgb(52, 26, 48))
         private const val MY_PHOTOS = "Mis fotos"
         private const val MY_VIDEOS = "Mis videos"
         private const val MY_GIFS = "Mis GIF"

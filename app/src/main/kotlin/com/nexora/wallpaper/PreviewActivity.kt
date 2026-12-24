@@ -9,7 +9,6 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.AnimatedImageDrawable
-import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -62,9 +61,9 @@ class PreviewActivity : Activity() {
         }
 
         val buttons = LinearLayout(this).apply { setPadding(dp(20), dp(12), dp(20), dp(36)) }
-        buttons.addView(button("Volver", Color.argb(200, 23, 29, 42), Color.WHITE) { finish() },
+        buttons.addView(button("Volver", intArrayOf(Color.argb(215, 21, 21, 44), Color.argb(215, 21, 21, 44))) { finish() },
             LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(10) })
-        buttons.addView(button("Aplicar fondo", Color.rgb(105, 231, 207), Color.rgb(8, 29, 28)) { applyWallpaper() },
+        buttons.addView(button("✦ Aplicar fondo", Ui.brand) { applyWallpaper() },
             LinearLayout.LayoutParams(0, dp(52), 2f))
         root.addView(buttons, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
@@ -215,13 +214,14 @@ class PreviewActivity : Activity() {
         }
     }
 
-    private fun button(value: String, color: Int, foreground: Int, click: () -> Unit) = TextView(this).apply {
+    private fun button(value: String, colors: IntArray, click: () -> Unit) = TextView(this).apply {
         text = value
         textSize = 15f
         gravity = Gravity.CENTER
         setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setTextColor(foreground)
-        background = GradientDrawable().apply { setColor(color); cornerRadius = dp(16).toFloat() }
+        setTextColor(Color.WHITE)
+        background = Ui.gradient(context, colors, 26)
+        Ui.pressable(this, 26)
         setOnClickListener { click() }
     }
 

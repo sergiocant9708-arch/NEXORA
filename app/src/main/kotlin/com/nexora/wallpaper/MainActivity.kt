@@ -51,6 +51,8 @@ class MainActivity : Activity() {
     private lateinit var selectedPreview: android.widget.ImageView
     private lateinit var countSummary: TextView
 
+    private var intro: IntroView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = MediaLibrary(this)
@@ -58,11 +60,14 @@ class MainActivity : Activity() {
         library.importDefaults()
         // Solo al abrir la app, no al rotar ni al volver a ella.
         if (savedInstanceState == null) {
-            setContentView(IntroView(this) {
+            val view = IntroView(this) {
                 if (isDestroyed) return@IntroView
+                intro = null
                 setFullScreen(false)
                 buildUi()
-            })
+            }
+            intro = view
+            setContentView(view)
             setFullScreen(true)
         } else buildUi()
     }
@@ -258,11 +263,13 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        intro?.resume()
         heroRenderer?.setVisible(heroOnScreen)
     }
 
     override fun onStop() {
         started = false
+        intro?.pause()
         heroRenderer?.setVisible(false)
         super.onStop()
     }

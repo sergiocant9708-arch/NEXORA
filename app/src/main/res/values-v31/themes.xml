@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pantalla de arranque de Android en negro y sin icono, para pasar directo a la intro. -->
+    <style name="Theme.Nexora" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/intro_background</item>
+        <item name="android:windowSplashScreenBackground">@color/intro_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="intro_background">#03040C</color>
+    <style name="Theme.Nexora" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/intro_background</item>
+    </style>
+</resources>

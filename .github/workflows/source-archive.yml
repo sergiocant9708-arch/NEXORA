@@ -1,0 +1,33 @@
+name: NEXORA source archive
+
+on:
+  push:
+    branches:
+      - ui/image-first-library-0.9.4
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@v4
+      - name: Create source ZIP and TXT bundle
+        shell: bash
+        run: |
+          mkdir -p dist
+          git archive --format=zip --output=dist/NEXORA-0.9.4-source.zip HEAD
+          find . -type f ! -path './.git/*' ! -path './dist/*' ! -path './.gradle/*' ! -path '*/build/*' | sort | while IFS= read -r file; do
+            printf '\n\n============================================================\nFILE: %s\n============================================================\n' "${file#./}"
+            cat "$file"
+          done > dist/NEXORA-0.9.4-source.txt
+      - name: Upload source files
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-0.9.4-source
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
